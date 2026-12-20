@@ -82,3 +82,8 @@ td[colspan] { text-align: left; padding-right: 0 }
 #sug td:first-child { min-width: 0; width: 24px } #sug td:nth-child(2) { min-width: 200px; word-break: break-word }
 #sugform input[type=number] { width: 90px }
 #sug td:last-child { white-space: nowrap }
+.floor { margin: 12px 0; padding: 12px 14px; background: var(--soft); border-radius: 12px; max-width: 520px }
+.floor input[type=range] { width: 100%; accent-color: var(--accent); padding: 0; border: 0; background: none }
+.floor .scale { position: relative; display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 8px }
+.floor .rec { position: absolute; left: calc(0.8 / 1.5 * 100%); transform: translateX(-50%); color: var(--accent); font-weight: 600 }
+.pill.warn { color: #f2c46d; background: color-mix(in srgb, #f2c46d 14%, transparent) }

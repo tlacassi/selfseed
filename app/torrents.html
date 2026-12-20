@@ -25,7 +25,14 @@
   <div class="row">{{Daily budget}} <input type="number" id="budget_gb_day" min="0" step="any"> {{GB}} <span class="muted">{{what suggestions may cost per day, counted as downloaded}}</span></div>
   <div class="row">{{At least}} <input type="number" id="min_leechers" min="0" step="1"> leechers · {{at most}} <input type="number" id="max_size_gb" min="0" step="any"> {{GB}}</div>
   <div class="row">{{Expected ratio on the torrent at least}} <input type="number" id="min_expected" min="0" step="any"></div>
-  <div class="row">{{Only freeleech when my account ratio is below}} <input type="number" id="ratio_floor" min="0" step="any"> <span class="muted">{{read from a card with a ratio field}}</span></div>
+  <div class="floor">
+    <div class="row">{{Only freeleech when my account ratio is below}} <b id="floorval"></b> <span class="pill" id="floortag">{{recommended}}</span></div>
+    <input type="range" id="ratio_floor" min="0" max="1.5" step="0.05" list="floormarks">
+    <datalist id="floormarks"><option value="0"></option><option value="0.8" label="0.8"></option><option value="1.5"></option></datalist>
+    <div class="scale"><span>0 · {{no protection}}</span><span class="rec">▲ 0.8 {{recommended}}</span><span>1.5</span></div>
+    <div class="muted" id="floorhelp"></div>
+    <button type="button" id="floorrec">{{Back to the recommended 0.8}}</button>
+  </div>
   <div class="row"><label><input type="checkbox" id="freeleech_all"> {{Site-wide freeleech right now: downloads cost nothing}}</label></div>
   <div class="row">{{Delete torrents nobody downloaded for}} <input type="number" id="dead_days" min="0" step="any"> {{days}} <span class="muted">{{0 = never; only after the minimum seeding time}}</span></div>
   <button type="button" id="sugsave">{{Save}}</button> <span id="sugsaved" class="muted"></span>
@@ -175,6 +182,7 @@ async function suggestions() {
     + ' · ' + r.catalogue + ' {{torrents watched}} · {{budget left today}} ' + size(r.budget_left) + ' · {{room}} ' + size(r.room)
     + (r.ratio !== null ? ' · {{account ratio}} ' + r.ratio : '') + (r.guard ? ' · {{below the floor: freeleech only}}' : '')
     + (r.freeleech_all ? ' · {{site-wide freeleech on}}' : '') + (r.error ? ' · ⛔ ' + r.error : '');
+  if (accountRatio !== r.ratio) { accountRatio = r.ratio; showFloor(accountRatio); }
   const ids = new Set(r.items.map(i => i.service + ':' + i.id));
   sugTicked = new Set([...sugTicked].filter(id => ids.has(id)));
   $('sug').replaceChildren(...r.items.map(i => {
@@ -212,6 +220,19 @@ $('sugscan').onclick = async () => {
   $('sugmsg').textContent = '{{Scanning…}}';
   const wait = setInterval(async () => { const r = await suggestions(); if (r && !r.running) { clearInterval(wait); $('sugmsg').textContent = ''; } }, 3000);
 };
+const FLOOR_REC = 0.8;
+function showFloor(account) {
+  const v = Number($('ratio_floor').value);
+  $('floorval').textContent = v.toFixed(2);
+  $('floortag').textContent = Math.abs(v - FLOOR_REC) < 0.001 ? '{{recommended}}' : v < FLOOR_REC ? '{{riskier}}' : '{{safer}}';
+  $('floortag').className = 'pill' + (v < FLOOR_REC - 0.001 ? ' warn' : '');
+  $('floorhelp').textContent = (v === 0 ? '{{0 = suggestions never stop, even with a very low ratio.}}'
+    : '{{0.8 is a common minimum on private trackers: below it, downloads may be restricted.}}')
+    + (account !== null && account !== undefined ? ' {{Your account ratio:}} ' + account + (account < v ? ' → {{freeleech only}}' : ' → {{all suggestions}}') : ' {{Needs a card with a ratio field.}}');
+}
+let accountRatio = null;
+$('ratio_floor').oninput = () => showFloor(accountRatio);
+$('floorrec').onclick = () => { $('ratio_floor').value = FLOOR_REC; showFloor(accountRatio); };
 const SUGKEYS = ['suggest_minutes', 'budget_gb_day', 'min_leechers', 'max_size_gb', 'min_expected', 'ratio_floor', 'dead_days'];
 $('sugsave').onclick = async () => {
   const c = {freeleech_all: $('freeleech_all').checked};
@@ -222,6 +243,7 @@ $('sugsave').onclick = async () => {
 api('/api/status').then(s => {
   for (const k of SUGKEYS) $(k).value = s.config[k];
   $('freeleech_all').checked = s.config.freeleech_all;
+  showFloor(accountRatio);
 });
 
 async function finds(force) {
