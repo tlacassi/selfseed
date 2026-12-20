@@ -45,17 +45,18 @@
 <table><tbody id="sug"></tbody></table>
 </div>
 </section>
-<section class="card"><h2>{{Search}}</h2>
+<section class="card" id="search">
+<div class="shead"><div class="sleft"><button type="button" class="fold" data-fold="search">{{Show}}</button><span class="muted" id="findmsg"></span></div><h2>{{Search}}</h2></div>
+<div id="searchbody" hidden>
 <div class="row">
   <select id="service"></select>
   <button type="button" id="best">{{Optimised}}</button>
   <button type="button" id="popular">{{Popular}}</button>
   <button type="button" id="reload">{{Refresh}}</button>
-  <span class="muted" id="findmsg"></span>
 </div>
 <div class="muted" id="why"></div>
 <table><tbody id="finds"></tbody></table>
-
+</div>
 </section>
 <section class="card"><h2>{{Add a .torrent file}}</h2>
 <input type="file" id="file" accept=".torrent" multiple>
@@ -67,11 +68,13 @@
 let sort = localStorage.sort || 'best';
 
 // "My torrents" and the suggestions start folded; the button on the left unfolds them.
-const unfolded = {mine: false, sug: false};
+const unfolded = {mine: false, sug: false, search: false};
+let searched = false;  // the first search waits for the first unfolding: no request for nothing
 for (const b of document.querySelectorAll('.fold')) b.onclick = () => {
   const k = b.dataset.fold;
   unfolded[k] = !unfolded[k];
-  $(k === 'mine' ? 'minebody' : 'sugbody').hidden = !unfolded[k];
+  $(k + 'body').hidden = !unfolded[k];
+  if (k === 'search' && unfolded[k] && !searched) { searched = true; finds(); }
   b.textContent = unfolded[k] ? '{{Hide}}' : '{{Show}}';
 };
 
@@ -305,7 +308,7 @@ $('service').onchange = () => finds();
 api('/api/services').then(list => {
   $('service').replaceChildren(...list.map(s => new Option(s.name, s.id)));
   if (!list.length) $('findmsg').textContent = '{{Add a service on the Admin page first.}}';
-  finds();
+  if (searched) finds();  // unfolded before the list arrived
 });
 refresh();
 suggestions();
