@@ -1,0 +1,21 @@
+name: CI
+on: [push]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests
+        run: for t in tests/test_*.py; do PYTHONPATH=app python3 -B "$t" || exit 1; done
+      - name: Image Docker
+        run: |
+          docker compose up -d --build
+          for i in $(seq 30); do curl -sf localhost:8000/favicon.svg >/dev/null && break; sleep 2; done
+          docker compose logs
+          link=$(docker compose logs | grep -o 'invite#[A-Za-z0-9_-]*' | head -1 | cut -d'#' -f2)
+          curl -sf -c jar -H 'Content-Type: application/json' -d "{\"token\":\"$link\",\"user\":\"ci\",\"password\":\"ci-test\"}" localhost:8000/api/register
+          sleep 8
+          curl -sf -b jar localhost:8000/api/status
+          docker compose restart -t 30
+          sleep 8
+          curl -sf -b jar localhost:8000/api/me

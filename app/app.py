@@ -17,9 +17,11 @@ import services
 import stats
 
 QBIT = os.environ.get("QBIT_URL", "http://127.0.0.1:8080")
-STATE_DIR = os.environ.get("STATE_DIR", "/var/lib/seedbox")
+STATE_DIR = os.environ.get("STATE_DIR", "/config/panel")
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
-PORT = int(os.environ.get("PORT", "80"))
+PORT = int(os.environ.get("PORT", "8000"))
+BT_PORT = os.environ.get("BT_PORT")
+PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 HERE = os.path.dirname(os.path.abspath(__file__))
 GB = 1000**3
 TAG = "quota"  # torrents mis en pause par nous, faute de place
@@ -249,8 +251,12 @@ def tick():
 
 
 def loop():
+    port_set = False
     while True:
         try:
+            if BT_PORT and not port_set:
+                qbit("app/setPreferences", {"json": json.dumps({"listen_port": int(BT_PORT)})})
+                port_set = True
             tick()
         except Exception as e:  # qBittorrent peut redémarrer : on réessaie
             print("tick:", e, flush=True)
@@ -332,7 +338,10 @@ def valid_hash(value):
 
 
 HTML = "text/html; charset=utf-8"
-PAGES = {"/": ("admin.html", HTML), "/torrents": ("torrents.html", HTML),
+# Ce qu'un membre peut faire. Tout le reste est réservé aux admins.
+MEMBER_GET = {"/api/me", "/api/status", "/api/stats", "/api/services", "/api/finds", "/api/files"}
+MEMBER_POST = {"/api/add", "/api/pick", "/api/password", "/api/logout"}
+PAGES = {"/": ("admin.html", HTML), "/account": ("account.html", HTML), "/torrents": ("torrents.html", HTML),
          "/storage": ("storage.html", HTML),
          "/style.css": ("style.css", "text/css; charset=utf-8"),
          "/common.js": ("common.js", "text/javascript; charset=utf-8")}
@@ -386,19 +395,35 @@ class Handler(BaseHTTPRequestHandler):
         with open(os.path.join(HERE, name), "rb") as f:
             self.send(200, f.read(), ctype, cookie)
 
+    def user(self):
+        return auth.session_user(self.token())
+
     def do_GET(self):
         url = self.path.split("?")[0]
-        if not auth.has_account():
-            return self.page("setup.html") if url == "/" else self.send(401, {"error": "Aucun compte"})
-        if not auth.valid_session(self.token()):
+        if url == "/favicon.svg":
+            return self.page("favicon.svg", ctype="image/svg+xml")
+        if url == "/invite" or (url == "/" and not auth.has_account()):
+            return self.page("setup.html")
+        who = self.user()
+        if not who:
             return self.page("login.html") if url == "/" else self.send(401, {"error": "Reconnecte-toi."})
+        name, role = who
         if url in PAGES:
             # Chaque visite repousse l'expiration de la connexion.
             auth.renew(self.token())
-            name, ctype = PAGES[url]
-            return self.page(name, (self.token(), auth.SESSION_DAYS * 86400), ctype)
+            page, ctype = PAGES[url]
+            return self.page(page, (self.token(), auth.SESSION_DAYS * 86400), ctype)
+        if role != "admin" and url not in MEMBER_GET:
+            return self.send(403, {"error": "Réservé aux admins."})
         query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, keep_blank_values=True)
         try:
+            if url == "/api/me":
+                return self.send(200, {"user": name, "role": role})
+            if url == "/api/users":
+                return self.send(200, {
+                    "users": [{"name": n, "role": u["role"]} for n, u in auth.users().items()],
+                    "links": [{"id": k[:12], "role": v["role"], "user": v["user"],
+                               "expires": v["expires"]} for k, v in auth.links().items()]})
             if url == "/api/status":
                 return self.send(200, status())
             if url == "/api/stats":
@@ -432,20 +457,43 @@ class Handler(BaseHTTPRequestHandler):
                 or self.headers.get("Content-Type", "").split(";")[0] != "application/json":
             return self.send(403, {"error": "Requête refusée"})
         try:
-            if self.path in ("/api/setup", "/api/login"):
+            if self.path in ("/api/register", "/api/login", "/api/link"):
                 data = self.body(4000)
-                user, password = str(data.get("user", "")), str(data.get("password", ""))
-                if self.path == "/api/setup":
-                    session = auth.create_account(self.client(), str(data.get("token", "")), user, password)
+                token, user, password = (str(data.get(k, "")) for k in ("token", "user", "password"))
+                if self.path == "/api/link":
+                    link = auth.link_info(self.client(), token)
+                    return self.send(200, {"user": link["user"], "role": link["role"]})
+                if self.path == "/api/register":
+                    session = auth.register(self.client(), token, user, password)
                 else:
                     session = auth.login(self.client(), user, password)
                 return self.send(200, {"ok": True}, cookie=(session, auth.SESSION_DAYS * 86400))
-            if not auth.valid_session(self.token()):
+            who = self.user()
+            if not who:
                 return self.send(401, {"error": "Reconnecte-toi."})
+            name, role = who
+            if role != "admin" and self.path not in MEMBER_POST:
+                return self.send(403, {"error": "Réservé aux admins."})
             data = self.body(15_000_000)
             if self.path == "/api/logout":
                 auth.close_session(self.token())
                 return self.send(200, {"ok": True}, cookie=("", 0))
+            if self.path == "/api/password":
+                auth.change_password(self.client(), name, str(data.get("current", "")),
+                                     str(data.get("new", "")), self.token())
+                return self.send(200, {"ok": True})
+            if self.path == "/api/invite":
+                return self.send(200, {"token": auth.new_link(str(data.get("role", "member"))),
+                                       "base": PUBLIC_URL})
+            if self.path == "/api/reset":
+                return self.send(200, {"token": auth.new_link(user=str(data.get("user", ""))),
+                                       "base": PUBLIC_URL})
+            if self.path == "/api/link/revoke":
+                auth.revoke_link(str(data.get("id", "")) or "-")
+                return self.send(200, {"ok": True})
+            if self.path == "/api/user/delete":
+                auth.delete_user(name, str(data.get("user", "")))
+                return self.send(200, {"ok": True})
             if self.path == "/api/config":
                 with lock:
                     cfg = validate({**config(), **data})
@@ -492,10 +540,19 @@ class Handler(BaseHTTPRequestHandler):
             self.send(502, {"error": "qBittorrent ne répond pas."})
 
 
+def setup_link(token):
+    base = PUBLIC_URL or f"http://<adresse-du-serveur>:{os.environ.get('HTTP_PORT', PORT)}"
+    return f"{base}/invite#{token}"
+
+
 if __name__ == "__main__":
     os.makedirs(STATE_DIR, exist_ok=True)
-    if sys.argv[1:] == ["newlink"]:
-        print(auth.new_link())
+    if sys.argv[1:] == ["invite"]:
+        print(setup_link(auth.new_link("admin")))
+    elif sys.argv[1:2] == ["reset"] and len(sys.argv) == 3:
+        print(setup_link(auth.new_link(user=sys.argv[2])))
     else:
+        if not auth.has_account():
+            print("Crée le compte admin (lien valable 24 h) :", setup_link(auth.new_link()), flush=True)
         threading.Thread(target=loop, daemon=True).start()
         ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

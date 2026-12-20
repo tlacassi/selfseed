@@ -3,8 +3,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/style.css">
-<title>Seedbox — Admin</title>
-<nav><b>Seedbox</b><a href="/" class="on">Admin</a><a href="/torrents">Torrents</a><a href="/storage">Stockage</a><button id="logout">Déconnexion</button></nav>
+<link rel="icon" href="/favicon.svg">
+<title>SelfSeed — Admin</title>
+<nav><b>SelfSeed</b><a href="/" class="on">Admin</a><a href="/torrents">Torrents</a><a href="/storage">Stockage</a><a href="/account">Comptes</a><button id="logout">Déconnexion</button></nav>
 <main>
 <h1>Synthèse</h1>
 <div class="muted" id="sub">Chargement…</div>
@@ -40,7 +41,7 @@
 
 <section class="card"><h2>Meilleurs torrents</h2><table><tbody id="top"></tbody></table></section>
 
-<section class="card"><h2>Réglages</h2>
+<section class="card admin-only"><h2>Réglages</h2>
 <form id="form">
   <div class="row">Le reste du temps : envoi <input type="number" id="up_mbit" min="0" step="any" required>
     réception <input type="number" id="down_mbit" min="0" step="any" required> Mbit/s</div>
@@ -55,7 +56,7 @@
 </form>
 
 </section>
-<section class="card"><h2>Services</h2>
+<section class="card admin-only"><h2>Services</h2>
 <table><tbody id="services"></tbody></table>
 <form id="svc">
   <div class="row"><input id="sname" placeholder="Nom" required maxlength="40">

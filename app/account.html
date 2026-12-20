@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/favicon.svg">
+<title>SelfSeed — Comptes</title>
+<nav><b>SelfSeed</b><a href="/">Admin</a><a href="/torrents">Torrents</a><a href="/storage">Stockage</a><a href="/account" class="on">Comptes</a><button id="logout">Déconnexion</button></nav>
+<main>
+<h1>Comptes</h1>
+<div class="muted" id="sub"></div>
+
+<section class="card"><h2>Mon mot de passe</h2>
+<form id="pw">
+  <div class="row"><input type="password" id="current" placeholder="Mot de passe actuel" required autocomplete="current-password">
+    <input type="password" id="next" placeholder="Nouveau (6 caractères min.)" required minlength="6" autocomplete="new-password" size="28">
+    <input type="password" id="again" placeholder="Répète le nouveau" required autocomplete="new-password"></div>
+  <button>Changer</button> <span id="pwmsg"></span>
+</form>
+</section>
+
+<section class="card admin-only"><h2>Utilisateurs</h2><table><tbody id="users"></tbody></table></section>
+
+<section class="card admin-only"><h2>Inviter quelqu'un</h2>
+<div class="row">
+  <select id="role"><option value="member">Membre : voit et ajoute des torrents</option><option value="admin">Admin : tous les droits</option></select>
+  <button type="button" id="invite" class="on">Générer un lien</button>
+</div>
+<div id="linkbox" hidden>
+  <div class="row"><input id="link" readonly style="flex:1"><button type="button" id="copy">Copier</button></div>
+  <div class="muted">Valable 24 h, une seule fois. Il n'est plus affiché ensuite.</div>
+</div>
+<table><tbody id="links"></tbody></table>
+</section>
+</main>
+
+<script src="/common.js"></script>
+<script>
+function showLink(r) {
+  $('link').value = (r.base || location.origin) + '/invite#' + r.token;
+  $('linkbox').hidden = false;
+  $('copy').textContent = 'Copier';
+}
+
+async function load() {
+  const me = await api('/api/me');
+  $('sub').textContent = 'Connecté en tant que ' + me.user + ' · ' + (me.role === 'admin' ? 'admin' : 'membre');
+  if (me.role !== 'admin') return;
+  const r = await api('/api/users');
+  $('users').replaceChildren(...r.users.map(u => row(u.name, u.role === 'admin' ? 'admin' : 'membre',
+    button('Nouveau mot de passe', async () => { showLink(await api('/api/reset', {user: u.name})); load(); }),
+    u.name === me.user ? '' : button('✕', async () => {
+      if (!confirm('Supprimer le compte « ' + u.name + ' » ?')) return;
+      await api('/api/user/delete', {user: u.name});
+      load();
+    }))));
+  $('links').replaceChildren(...r.links.map(l => row(
+    l.user ? 'Mot de passe de ' + l.user : 'Invitation ' + (l.role === 'admin' ? 'admin' : 'membre'),
+    'expire le ' + new Date(l.expires * 1000).toLocaleString('fr-FR'),
+    button('Annuler', async () => { await api('/api/link/revoke', {id: l.id}); $('linkbox').hidden = true; load(); }))));
+}
+
+$('invite').onclick = async () => { showLink(await api('/api/invite', {role: $('role').value})); load(); };
+$('copy').onclick = async () => {
+  $('link').select();
+  if (navigator.clipboard) await navigator.clipboard.writeText($('link').value);
+  else document.execCommand('copy');
+  $('copy').textContent = 'Copié ✓';
+};
+$('pw').onsubmit = async ev => {
+  ev.preventDefault();
+  if ($('next').value !== $('again').value) { $('pwmsg').textContent = 'Les deux mots de passe diffèrent.'; return; }
+  try {
+    await api('/api/password', {current: $('current').value, new: $('next').value});
+    $('pwmsg').textContent = 'Changé ✓ Tes autres appareils sont déconnectés.';
+    $('pw').reset();
+  } catch (e) { $('pwmsg').textContent = e.message; }
+};
+load();
+</script>
+</html>

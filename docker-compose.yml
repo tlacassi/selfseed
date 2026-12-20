@@ -1,0 +1,22 @@
+services:
+  selfseed:
+    build: .
+    image: selfseed:latest
+    container_name: selfseed
+    restart: unless-stopped
+    stop_grace_period: 30s
+    ports:
+      - "${HTTP_PORT:-8000}:8000"
+      - "${BT_PORT:-51413}:${BT_PORT:-51413}"
+      - "${BT_PORT:-51413}:${BT_PORT:-51413}/udp"
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      BT_PORT: ${BT_PORT:-51413}
+      HTTP_PORT: ${HTTP_PORT:-8000}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      TRUSTED_IP_HEADER: ${TRUSTED_IP_HEADER:-}
+    volumes:
+      - ${CONFIG_PATH:-./config}:/config
+      - ${DATA_PATH:-./data}:/data

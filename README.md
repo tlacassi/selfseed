@@ -1,38 +1,60 @@
-# Seedbox
+# SelfSeed
 
-Une seedbox auto-hébergée, simple et propre : un panneau web au-dessus de qBittorrent. Python sans dépendance, thème sombre.
+Ta seedbox, chez toi. Un panneau web sombre et soigné au-dessus de qBittorrent, dans un seul conteneur Docker. Python sans dépendance.
+
+![Synthèse](docs/synthese.jpg)
+
+## Démarrer
+
+```sh
+git clone https://github.com/tlacassi/selfseed.git
+cd selfseed
+cp .env.example .env      # facultatif : chemins, ports, fuseau
+docker compose up -d --build
+docker compose logs selfseed | grep "compte admin"
+```
+
+La dernière commande donne le lien, à usage unique, pour créer le compte admin.
+
+Avec Portainer : **Stacks → Add stack → Repository**, avec l'adresse de ce dépôt, puis les variables ci-dessous.
+
+## Variables
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `CONFIG_PATH` | `./config` | Comptes, réglages, statistiques, état de qBittorrent |
+| `DATA_PATH` | `./data` | Fichiers téléchargés |
+| `HTTP_PORT` | `8000` | Port du panneau |
+| `BT_PORT` | `51413` | Port BitTorrent (TCP et UDP) |
+| `TZ` | `Europe/Paris` | Fuseau des plages horaires |
+| `PUID` / `PGID` | `1000` | Propriétaire des fichiers |
+| `PUBLIC_URL` | vide | Adresse publique, pour des liens d'invitation complets |
+| `TRUSTED_IP_HEADER` | vide | En-tête d'adresse du visiteur, derrière un proxy |
 
 ## Fonctions
 
-- **Débits** : limites d'envoi et de réception, avec des plages horaires (par exemple illimité la nuit).
+- **Débits** : limites d'envoi et de réception, avec des plages horaires.
 - **Stockage** : quota, mise en attente quand il est plein, nettoyage des torrents peu rentables.
 - **Statistiques** : dernière heure, aujourd'hui, depuis le début.
-- **Recherche** : n'importe quel service Torznab, triés par popularité ou par ratio espéré. L'ajout reste manuel.
-- **Accès** : un seul compte, créé par un lien à usage unique, avec blocage après plusieurs essais ratés.
+- **Recherche** : n'importe quel service Torznab. L'ajout reste manuel.
+- **Comptes** : admins et membres, invitations par lien à usage unique.
 
-## Installation
+## Sécurité
 
-Sur une Debian 12 (machine, VM ou conteneur LXC), en root :
+- Le panneau parle HTTP. **Sur internet, mets-le derrière un reverse proxy ou un tunnel en HTTPS.**
+- `TRUSTED_IP_HEADER` ne doit être réglé que si le panneau n'est joignable que par ce proxy.
+- L'interface de qBittorrent reste enfermée dans le conteneur.
+
+Mot de passe oublié par le seul admin :
 
 ```sh
-git clone https://github.com/tlacassi/seedbox.git
-cd seedbox
-TZ_NAME=Europe/Paris sh install.sh
+docker compose exec -u 1000 selfseed python3 /app/app.py reset NOM
 ```
-
-Les fichiers vont dans `/data` : montes-y le volume de ton choix avant l'installation. Le script affiche à la fin le lien pour créer ton compte.
-
-## Réseau
-
-- Le panneau écoute en HTTP sur le port 80. **Ne l'expose pas tel quel sur internet** : mets-le derrière un reverse proxy ou un tunnel en HTTPS.
-- Derrière un proxy, indique l'en-tête qui porte l'adresse du visiteur, pour que le blocage se fasse par visiteur : `Environment=TRUSTED_IP_HEADER=X-Real-IP` dans le service systemd (`CF-Connecting-IP` avec Cloudflare). Uniquement si le panneau n'est joignable que par ce proxy.
-- Ouvrir le port 51413 (TCP et UDP) améliore l'envoi, sans être obligatoire.
-- L'interface de qBittorrent reste limitée à la machine elle-même.
 
 ## Tests
 
 ```sh
-for t in tests/test_*.py; do PYTHONPATH=. python3 -B "$t"; done
+for t in tests/test_*.py; do PYTHONPATH=app python3 -B "$t"; done
 ```
 
 ## Usage

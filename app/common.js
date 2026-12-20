@@ -40,7 +40,8 @@ $('logout').onclick = async () => { await api('/api/logout', {}); location.repla
 const ICONS = {
   '/': 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   '/torrents': 'M12 4v11M7 10l5 5 5-5M5 20h14',
-  '/storage': 'M4 6c0-3 16-3 16 0s-16 3-16 0zM4 6v12c0 3 16 3 16 0V6M4 12c0 3 16 3 16 0'
+  '/storage': 'M4 6c0-3 16-3 16 0s-16 3-16 0zM4 6v12c0 3 16 3 16 0V6M4 12c0 3 16 3 16 0',
+  '/account': 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.5-6 8-6s8 2 8 6'
 };
 const NS = 'http://www.w3.org/2000/svg';
 function svg(tag, attrs, parent) {
@@ -93,3 +94,10 @@ function donut(box, used, total) {
   middle.append(el('b', Math.round(share * 100) + ' %'), el('span', 'du quota', 'muted'));
   box.replaceChildren(root, middle);
 }
+
+// --- marque et droits
+const logo = svg('svg', {viewBox: '0 0 32 32', class: 'logo'});
+svg('path', {d: 'M16 29V15'}, logo);
+svg('path', {d: 'M16 18c0-7-5-10-12-10 0 7 5 10 12 10zM16 14c0-6 4-9 11-9 0 6-4 9-11 9z', class: 'leaf'}, logo);
+document.querySelector('nav b').prepend(logo);
+api('/api/me').then(me => document.body.classList.toggle('member', me.role !== 'admin'));

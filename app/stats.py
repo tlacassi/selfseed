@@ -4,7 +4,7 @@ import sqlite3
 import time
 from datetime import datetime, timedelta
 
-STATE_DIR = os.environ.get("STATE_DIR", "/var/lib/seedbox")
+STATE_DIR = os.environ.get("STATE_DIR", "/config/panel")
 
 
 def connect():

@@ -3,8 +3,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/style.css">
-<title>Seedbox — Stockage</title>
-<nav><b>Seedbox</b><a href="/">Admin</a><a href="/torrents">Torrents</a><a href="/storage" class="on">Stockage</a><button id="logout">Déconnexion</button></nav>
+<link rel="icon" href="/favicon.svg">
+<title>SelfSeed — Stockage</title>
+<nav><b>SelfSeed</b><a href="/">Admin</a><a href="/torrents">Torrents</a><a href="/storage" class="on">Stockage</a><a href="/account">Comptes</a><button id="logout">Déconnexion</button></nav>
 
 <main>
 <h1>Stockage</h1>
@@ -14,7 +15,7 @@
   <div class="stat">Ratio de la seedbox<b id="local">–</b><span class="muted" id="locall"></span></div>
 </div>
 
-<section class="card"><h2>Nettoyage des torrents peu rentables</h2>
+<section class="card admin-only"><h2>Nettoyage des torrents peu rentables</h2>
 <form id="form">
   <div class="row">Peu rentable : moins de <input type="number" id="min_ratio_day" min="0" step="any" required>
     de ratio gagné par jour, après au moins <input type="number" id="min_seed_days" min="0" step="any" required> jours de seed</div>
@@ -62,14 +63,17 @@ async function refresh() {
       const files = await api('/api/files?hash=' + t.hash);
       name.append(...files.map(f => el('div', f.name + ' · ' + size(f.size), 'muted')));
     };
-    return row(name, size(t.size), size(t.size * t.progress), button('✕', async () => {
+    const remove = button('✕', async () => {
       if (!confirm('Supprimer « ' + t.name + ' » et ses fichiers ?')) return;
       await api('/api/delete', {hash: t.hash}); refresh(); loadBad();
-    }));
+    });
+    remove.className = 'admin-only';
+    return row(name, size(t.size), size(t.size * t.progress), remove);
   }));
 }
 
 async function loadBad() {
+  if ((await api('/api/me')).role !== 'admin') return;
   candidates = await api('/api/cleanup');
   const total = candidates.reduce((a, t) => a + t.size, 0);
   $('clean').disabled = !candidates.length;

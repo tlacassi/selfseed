@@ -3,8 +3,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/style.css">
-<title>Seedbox — Torrents</title>
-<nav><b>Seedbox</b><a href="/">Admin</a><a href="/torrents" class="on">Torrents</a><a href="/storage">Stockage</a><button id="logout">Déconnexion</button></nav>
+<link rel="icon" href="/favicon.svg">
+<title>SelfSeed — Torrents</title>
+<nav><b>SelfSeed</b><a href="/">Admin</a><a href="/torrents" class="on">Torrents</a><a href="/storage">Stockage</a><a href="/account">Comptes</a><button id="logout">Déconnexion</button></nav>
 <main>
 <h1>Torrents</h1>
 <div class="muted" id="sub"></div>
@@ -49,6 +50,7 @@ async function refresh() {
       await api('/api/delete', {hash: t.hash}); refresh();
     });
     remove.title = 'Supprimer le torrent et ses fichiers';
+    remove.className = 'admin-only';
     return row(t.name, size(t.size), state, t.ratio.toFixed(2), size(t.uploaded), remove);
   }));
 }

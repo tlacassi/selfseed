@@ -60,3 +60,7 @@ summary { cursor: pointer }
   nav b { width: 100%; padding-bottom: 6px } nav a { padding: 7px 9px } nav svg { display: none } nav button { margin: 0 0 0 auto }
   .hero { grid-template-columns: minmax(0, 1fr) } .big { font-size: 30px }
 }
+nav b { display: flex; align-items: center; gap: 9px; color: var(--text) }
+nav svg.logo { display: block; width: 24px; height: 24px; stroke: var(--accent); stroke-width: 2.8 }
+nav svg.logo .leaf { fill: var(--accent); stroke: none }
+.member .admin-only { display: none !important }
