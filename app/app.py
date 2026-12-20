@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Petit panneau de pilotage pour qBittorrent : débits, stockage, plages horaires."""
+"""Small control panel for qBittorrent: speeds, storage, time slots."""
 import base64
 import json
 import os
@@ -13,8 +13,10 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import auth
+import i18n
 import services
 import stats
+from i18n import t as tr
 
 QBIT = os.environ.get("QBIT_URL", "http://127.0.0.1:8080")
 STATE_DIR = os.environ.get("STATE_DIR", "/config/panel")
@@ -24,17 +26,17 @@ BT_PORT = os.environ.get("BT_PORT")
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 HERE = os.path.dirname(os.path.abspath(__file__))
 GB = 1000**3
-TAG = "quota"  # torrents mis en pause par nous, faute de place
+TAG = "quota"  # torrents we paused for lack of space
 
 DEFAULTS = {
-    "up_mbit": 50.0,        # 0 = illimité
+    "up_mbit": 50.0,        # 0 = unlimited
     "down_mbit": 0.0,
     "max_gb": 400.0,
     "slots": [{"start": "23:00", "end": "07:00", "up_mbit": 0.0, "down_mbit": 0.0}],
     "auto_delete": True,
     "min_seed_days": 10.0,
-    "auto_clean": False,     # supprimer les peu rentables même s'il reste de la place
-    "min_ratio_day": 0.02,   # ratio gagné par jour sous lequel un torrent est peu rentable
+    "auto_clean": False,     # delete unprofitable ones even when there is room
+    "min_ratio_day": 0.02,   # ratio gained per day below which a torrent is unprofitable
 }
 
 lock = threading.Lock()
@@ -42,7 +44,7 @@ log = []
 
 
 def note(msg):
-    log.insert(0, {"t": datetime.now().strftime("%d.%m %H:%M"), "msg": msg})
+    log.insert(0, {"t": datetime.now().strftime("%d/%m %H:%M"), "msg": msg})
     del log[50:]
     print(msg, flush=True)
 
@@ -84,7 +86,7 @@ def qbit(path, data=None, content_type=None):
 
 
 def pause_resume(action, hashes):
-    """qBittorrent 4.x dit pause/resume, 5.x dit stop/start."""
+    """qBittorrent 4.x says pause/resume, 5.x says stop/start."""
     names = ("pause", "stop") if action == "pause" else ("resume", "start")
     for i, name in enumerate(names):
         try:
@@ -104,21 +106,21 @@ def add_torrent(filename, content):
     ).encode() + content + f"\r\n--{boundary}--\r\n".encode()
     res = qbit("torrents/add", body, "multipart/form-data; boundary=" + boundary)
     if isinstance(res, str) and res.startswith("Fails"):
-        raise ValueError("qBittorrent a refusé ce fichier (déjà présent ou invalide).")
+        raise ValueError(tr("qBittorrent rejected this file (already added or invalid)."))
 
 
-# --- Règles --------------------------------------------------------------
+# --- Rules ---------------------------------------------------------------
 
 def minutes(hhmm):
     h, m = hhmm.split(":")
     h, m = int(h), int(m)
     if not (0 <= h < 24 and 0 <= m < 60):
-        raise ValueError("Heure invalide : " + hhmm)
+        raise ValueError(tr("Invalid time:") + " " + hhmm)
     return h * 60 + m
 
 
 def current_limits(cfg, now=None):
-    """Première plage qui contient l'heure actuelle, sinon les limites de base."""
+    """First slot containing the current time, else the default limits."""
     now = now or datetime.now()
     cur = now.hour * 60 + now.minute
     for s in cfg["slots"]:
@@ -145,10 +147,10 @@ def tags(t):
 
 
 def plan_quota(torrents, cfg):
-    """Décide quoi supprimer, mettre en pause ou relancer pour tenir dans le quota.
+    """Decides what to delete, pause or resume to stay within the quota.
 
-    « Occupé » compte la taille complète de chaque torrent actif, même pas
-    encore téléchargé, pour ne jamais dépasser en cours de route.
+    "Used" counts the full size of every active torrent, even if not downloaded
+    yet, so the quota is never exceeded along the way.
     """
     limit = cfg["max_gb"] * GB
     held = [t for t in torrents if TAG in tags(t)]
@@ -156,7 +158,7 @@ def plan_quota(torrents, cfg):
     used = sum(t["size"] for t in active) + sum(t.get("completed", 0) for t in held)
     delete, pause, resume = [], [], []
 
-    # Que faut-il libérer ? Le trop-plein, plus la place du plus ancien en attente.
+    # How much to free: the overflow, plus room for the oldest waiting torrent.
     waiting = sorted(held, key=lambda t: t["added_on"])
     need = used - limit
     if waiting:
@@ -165,10 +167,10 @@ def plan_quota(torrents, cfg):
     if need > 0 and cfg["auto_delete"]:
         old = [t for t in active
                if t["progress"] >= 1 and t.get("seeding_time", 0) >= cfg["min_seed_days"] * 86400]
-        # Les moins rentables d'abord : ratio gagné par jour de seed.
+        # Least profitable first: ratio gained per day of seeding.
         old.sort(key=lambda t: t["ratio"] / max(t["seeding_time"], 1))
         freed = 0
-        # Inutile de supprimer si ça ne suffit pas à faire entrer le torrent en attente.
+        # No point deleting if it still would not fit the waiting torrent.
         if sum(t["size"] for t in old) >= need or used > limit:
             for t in old:
                 if freed >= need:
@@ -177,7 +179,7 @@ def plan_quota(torrents, cfg):
                 freed += t["size"]
         used -= freed
 
-    # Encore trop plein : on met en pause les téléchargements les plus récents.
+    # Still too full: pause the most recent downloads.
     for t in sorted(active, key=lambda t: t["added_on"], reverse=True):
         if used <= limit:
             break
@@ -198,7 +200,7 @@ def ratio_per_day(t):
 
 
 def unprofitable(torrents, cfg):
-    """Terminés, seedés assez longtemps (un jour au minimum) et qui n'envoient presque plus."""
+    """Finished, seeded long enough (one day minimum) and barely uploading."""
     age = max(cfg["min_seed_days"], 1) * 86400
     old = [t for t in torrents if t["progress"] >= 1 and t.get("seeding_time", 0) >= age
            and ratio_per_day(t) < cfg["min_ratio_day"]]
@@ -207,27 +209,27 @@ def unprofitable(torrents, cfg):
 
 def remove(t, why):
     qbit("torrents/delete", {"hashes": t["hash"], "deleteFiles": "true"})
-    note(f"{why} : {t['name']}")
+    note(f"{why}: {t['name']}")
 
 
 def enforce_quota(cfg):
     torrents = qbit("torrents/info")
     if cfg["auto_clean"]:
         for t in unprofitable(torrents, cfg):
-            remove(t, "Supprimé, peu rentable")
+            remove(t, tr("Deleted, unprofitable"))
         torrents = qbit("torrents/info")
     delete, pause, resume = plan_quota(torrents, cfg)
     for t in delete:
         qbit("torrents/delete", {"hashes": t["hash"], "deleteFiles": "true"})
-        note(f"Supprimé pour libérer de la place : {t['name']}")
+        note(tr("Deleted to free space:") + " " + t["name"])
     for t in pause:
         qbit("torrents/addTags", {"hashes": t["hash"], "tags": TAG})
         pause_resume("pause", t["hash"])
-        note(f"En pause, quota atteint : {t['name']}")
+        note(tr("Paused, quota reached:") + " " + t["name"])
     for t in resume:
         qbit("torrents/removeTags", {"hashes": t["hash"], "tags": TAG})
         pause_resume("resume", t["hash"])
-        note(f"Relancé : {t['name']}")
+        note(tr("Resumed:") + " " + t["name"])
 
 
 def service_list():
@@ -238,7 +240,7 @@ def service(sid):
     for s in service_list():
         if s["id"] == sid:
             return s
-    raise ValueError("Service inconnu.")
+    raise ValueError(tr("Unknown service."))
 
 
 def tick():
@@ -258,7 +260,7 @@ def loop():
                 qbit("app/setPreferences", {"json": json.dumps({"listen_port": int(BT_PORT)})})
                 port_set = True
             tick()
-        except Exception as e:  # qBittorrent peut redémarrer : on réessaie
+        except Exception as e:  # qBittorrent may be restarting: try again
             print("tick:", e, flush=True)
         time.sleep(30)
 
@@ -269,27 +271,27 @@ def validate(raw):
     def num(v, name):
         v = float(v)
         if not 0 <= v <= 1_000_000:
-            raise ValueError("Valeur invalide : " + name)
+            raise ValueError(tr("Invalid value:") + " " + name)
         return v
 
     slots = []
     for s in raw.get("slots", [])[:12]:
         if minutes(s["start"]) == minutes(s["end"]):
-            raise ValueError("Une plage doit avoir un début et une fin différents.")
+            raise ValueError(tr("A slot needs different start and end times."))
         slots.append({"start": s["start"], "end": s["end"],
                       "up_mbit": num(s["up_mbit"], "upload"),
                       "down_mbit": num(s["down_mbit"], "download")})
     cfg = {"up_mbit": num(raw["up_mbit"], "upload"),
            "down_mbit": num(raw["down_mbit"], "download"),
-           "max_gb": num(raw["max_gb"], "stockage"),
-           "min_seed_days": num(raw["min_seed_days"], "jours de seed"),
+           "max_gb": num(raw["max_gb"], tr("storage")),
+           "min_seed_days": num(raw["min_seed_days"], tr("days of seeding")),
            "auto_delete": bool(raw["auto_delete"]),
            "auto_clean": bool(raw["auto_clean"]),
-           "min_ratio_day": num(raw["min_ratio_day"], "seuil de rentabilité"),
+           "min_ratio_day": num(raw["min_ratio_day"], tr("profitability threshold")),
            "slots": slots}
     disk = disk_gb()
     if disk and not 1 <= cfg["max_gb"] <= disk:
-        raise ValueError(f"Le stockage doit être entre 1 et {disk:.0f} Go.")
+        raise ValueError(tr("Storage must be between 1 and {} GB.").format(round(disk)))
     return cfg
 
 
@@ -302,7 +304,7 @@ def disk_gb():
 
 
 def avail_gb():
-    """Place réellement libre sur le volume."""
+    """Actual free space on the volume."""
     try:
         s = os.statvfs(DATA_DIR)
         return s.f_bavail * s.f_frsize / GB
@@ -333,12 +335,12 @@ def status():
 def valid_hash(value):
     h = str(value)
     if len(h) not in (40, 64) or any(c not in "0123456789abcdef" for c in h):
-        raise ValueError("Identifiant invalide.")
+        raise ValueError(tr("Invalid identifier."))
     return h
 
 
 HTML = "text/html; charset=utf-8"
-# Ce qu'un membre peut faire. Tout le reste est réservé aux admins.
+# What a member may do. Everything else is admin only.
 MEMBER_GET = {"/api/me", "/api/status", "/api/stats", "/api/services", "/api/finds", "/api/files"}
 MEMBER_POST = {"/api/add", "/api/pick", "/api/password", "/api/logout"}
 PAGES = {"/": ("admin.html", HTML), "/account": ("account.html", HTML), "/torrents": ("torrents.html", HTML),
@@ -378,22 +380,22 @@ class Handler(BaseHTTPRequestHandler):
         return ""
 
     def client(self):
-        # Derrière un proxy, TRUSTED_IP_HEADER nomme l'en-tête qui porte la vraie adresse.
+        # Behind a proxy, TRUSTED_IP_HEADER names the header carrying the real address.
         header = os.environ.get("TRUSTED_IP_HEADER")
         return (header and self.headers.get(header)) or self.client_address[0]
 
     def body(self, limit):
         n = int(self.headers.get("Content-Length", 0))
         if not 0 <= n <= limit:
-            raise ValueError("Requête trop grosse.")
+            raise ValueError(tr("Request too large."))
         data = json.loads(self.rfile.read(n) or b"{}")
         if not isinstance(data, dict):
-            raise ValueError("Requête invalide.")
+            raise ValueError(tr("Invalid request."))
         return data
 
     def page(self, name, cookie=None, ctype=HTML):
         with open(os.path.join(HERE, name), "rb") as f:
-            self.send(200, f.read(), ctype, cookie)
+            self.send(200, i18n.render(f.read().decode()).encode(), ctype, cookie)
 
     def user(self):
         return auth.session_user(self.token())
@@ -406,15 +408,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.page("setup.html")
         who = self.user()
         if not who:
-            return self.page("login.html") if url == "/" else self.send(401, {"error": "Reconnecte-toi."})
+            return self.page("login.html") if url == "/" else self.send(401, {"error": tr("Please sign in again.")})
         name, role = who
         if url in PAGES:
-            # Chaque visite repousse l'expiration de la connexion.
+            # Every visit pushes back the session expiry.
             auth.renew(self.token())
             page, ctype = PAGES[url]
             return self.page(page, (self.token(), auth.SESSION_DAYS * 86400), ctype)
         if role != "admin" and url not in MEMBER_GET:
-            return self.send(403, {"error": "Réservé aux admins."})
+            return self.send(403, {"error": tr("Admins only.")})
         query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, keep_blank_values=True)
         try:
             if url == "/api/me":
@@ -447,15 +449,15 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as e:
             return self.send(400, {"error": str(e)})
         except OSError:
-            return self.send(502, {"error": "qBittorrent ne répond pas."})
-        self.send(404, {"error": "Introuvable"})
+            return self.send(502, {"error": tr("qBittorrent is not responding.")})
+        self.send(404, {"error": tr("Not found")})
 
     def do_POST(self):
-        # Refuse les requêtes envoyées par un autre site (CSRF).
+        # Reject requests sent by another site (CSRF).
         origin = self.headers.get("Origin")
         if (origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host")) \
                 or self.headers.get("Content-Type", "").split(";")[0] != "application/json":
-            return self.send(403, {"error": "Requête refusée"})
+            return self.send(403, {"error": tr("Request refused")})
         try:
             if self.path in ("/api/register", "/api/login", "/api/link"):
                 data = self.body(4000)
@@ -470,10 +472,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True}, cookie=(session, auth.SESSION_DAYS * 86400))
             who = self.user()
             if not who:
-                return self.send(401, {"error": "Reconnecte-toi."})
+                return self.send(401, {"error": tr("Please sign in again.")})
             name, role = who
             if role != "admin" and self.path not in MEMBER_POST:
-                return self.send(403, {"error": "Réservé aux admins."})
+                return self.send(403, {"error": tr("Admins only.")})
             data = self.body(15_000_000)
             if self.path == "/api/logout":
                 auth.close_session(self.token())
@@ -500,7 +502,7 @@ class Handler(BaseHTTPRequestHandler):
                     save("config.json", cfg)
             elif self.path == "/api/add":
                 add_torrent(data["name"], base64.b64decode(data["content"]))
-                note(f"Ajouté : {data['name']}")
+                note(tr("Added:") + " " + data["name"])
                 time.sleep(1)
             elif self.path == "/api/service":
                 with lock:
@@ -514,22 +516,22 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/pick":
                 chosen = service(str(data["service"]))
                 title, content = services.torrent(chosen, str(data["id"]))
-                add_torrent("choisi.torrent", content)
-                note(f"Ajouté depuis {chosen['name']} : {title}")
+                add_torrent("picked.torrent", content)
+                note(tr("Added from {}: {}").format(chosen["name"], title))
                 time.sleep(1)
             elif self.path == "/api/cleanup":
-                # Seulement ce qui a été montré à l'écran et qui est toujours peu rentable.
+                # Only what was shown on screen and is still unprofitable.
                 wanted = set(data["hashes"])
                 with lock:
                     for t in unprofitable(qbit("torrents/info"), config()):
                         if t["hash"] in wanted:
-                            remove(t, "Nettoyage")
+                            remove(t, tr("Cleanup"))
             elif self.path == "/api/delete":
                 h = valid_hash(data["hash"])
                 qbit("torrents/delete", {"hashes": h, "deleteFiles": "true"})
-                note("Torrent supprimé à la main")
+                note(tr("Torrent deleted manually"))
             else:
-                return self.send(404, {"error": "Introuvable"})
+                return self.send(404, {"error": tr("Not found")})
             tick()
             self.send(200, {"ok": True})
         except PermissionError as e:
@@ -537,11 +539,11 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError) as e:
             self.send(400, {"error": str(e)})
         except OSError:
-            self.send(502, {"error": "qBittorrent ne répond pas."})
+            self.send(502, {"error": tr("qBittorrent is not responding.")})
 
 
 def setup_link(token):
-    base = PUBLIC_URL or f"http://<adresse-du-serveur>:{os.environ.get('HTTP_PORT', PORT)}"
+    base = PUBLIC_URL or f"http://<server-address>:{os.environ.get('HTTP_PORT', PORT)}"
     return f"{base}/invite#{token}"
 
 
@@ -553,6 +555,6 @@ if __name__ == "__main__":
         print(setup_link(auth.new_link(user=sys.argv[2])))
     else:
         if not auth.has_account():
-            print("Crée le compte admin (lien valable 24 h) :", setup_link(auth.new_link()), flush=True)
+            print(tr("Create the admin account (link valid 24 h):"), setup_link(auth.new_link()), flush=True)
         threading.Thread(target=loop, daemon=True).start()
         ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

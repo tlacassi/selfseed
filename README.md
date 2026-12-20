@@ -1,66 +1,89 @@
 # SelfSeed
 
-Ta seedbox, chez toi. Un panneau web sombre et soigné au-dessus de qBittorrent, dans un seul conteneur Docker. Python sans dépendance.
+Your own seedbox, at home. A clean dark web panel on top of qBittorrent, in a single Docker container. Python with no dependencies.
 
-![Synthèse](docs/synthese.jpg)
+![Overview](docs/overview.jpg)
 
-## Démarrer
+## Features
+
+- **Speed limits** with daily time slots, for example unlimited at night.
+- **Storage quota**: downloads wait when it is full, and unprofitable torrents can be cleaned up.
+- **Statistics**: last hour, today, since the start.
+- **Search** any Torznab service, sorted by popularity or expected ratio. Adding stays manual.
+- **Accounts**: admins and members, invitations by single-use link, password reset links.
+- **Languages**: English (default) and French.
+
+## Quick start
+
+You need Docker with the compose plugin.
 
 ```sh
 git clone https://github.com/tlacassi/selfseed.git
 cd selfseed
-cp .env.example .env      # facultatif : chemins, ports, fuseau
-docker compose up -d --build
-docker compose logs selfseed | grep "compte admin"
+./install.sh        # or ./install.sh fr for a French interface
 ```
 
-La dernière commande donne le lien, à usage unique, pour créer le compte admin.
+The script writes a `.env` file, builds the image, starts the container and prints the link that creates your admin account.
 
-Avec Portainer : **Stacks → Add stack → Repository**, avec l'adresse de ce dépôt, puis les variables ci-dessous.
-
-## Variables
-
-| Variable | Défaut | Rôle |
-|---|---|---|
-| `CONFIG_PATH` | `./config` | Comptes, réglages, statistiques, état de qBittorrent |
-| `DATA_PATH` | `./data` | Fichiers téléchargés |
-| `HTTP_PORT` | `8000` | Port du panneau |
-| `BT_PORT` | `51413` | Port BitTorrent (TCP et UDP) |
-| `TZ` | `Europe/Paris` | Fuseau des plages horaires |
-| `PUID` / `PGID` | `1000` | Propriétaire des fichiers |
-| `PUBLIC_URL` | vide | Adresse publique, pour des liens d'invitation complets |
-| `TRUSTED_IP_HEADER` | vide | En-tête d'adresse du visiteur, derrière un proxy |
-
-## Fonctions
-
-- **Débits** : limites d'envoi et de réception, avec des plages horaires.
-- **Stockage** : quota, mise en attente quand il est plein, nettoyage des torrents peu rentables.
-- **Statistiques** : dernière heure, aujourd'hui, depuis le début.
-- **Recherche** : n'importe quel service Torznab. L'ajout reste manuel.
-- **Comptes** : admins et membres, invitations par lien à usage unique.
-
-## Sécurité
-
-- Le panneau parle HTTP. **Sur internet, mets-le derrière un reverse proxy ou un tunnel en HTTPS.**
-- `TRUSTED_IP_HEADER` ne doit être réglé que si le panneau n'est joignable que par ce proxy.
-- L'interface de qBittorrent reste enfermée dans le conteneur.
-
-Mot de passe oublié par le seul admin :
+Prefer to do it by hand?
 
 ```sh
-docker compose exec -u 1000 selfseed python3 /app/app.py reset NOM
+docker compose up -d --build
+docker compose logs selfseed     # the admin link is in there
 ```
 
-## Tests
+With Portainer: **Stacks → Add stack → Repository**, use this repository URL, add the variables below, deploy, then read the container logs.
+
+## Settings
+
+All optional, set them in `.env` and run `docker compose up -d` again.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `UI_LANG` | `en` | Interface language: `en` or `fr` |
+| `CONFIG_PATH` | `./config` | Accounts, settings, statistics, qBittorrent state |
+| `DATA_PATH` | `./data` | Downloaded files |
+| `HTTP_PORT` | `8000` | Panel port |
+| `BT_PORT` | `51413` | BitTorrent port (TCP and UDP) |
+| `TZ` | `UTC` | Time zone used by the time slots |
+| `PUID` / `PGID` | `1000` | Owner of the files |
+| `PUBLIC_URL` | empty | Public address, used in invitation links |
+| `TRUSTED_IP_HEADER` | empty | Visitor address header, behind a reverse proxy |
+
+## Updating
+
+```sh
+git pull
+docker compose up -d --build
+```
+
+Back up `CONFIG_PATH` to keep your accounts, settings and history.
+
+## Security
+
+- The panel speaks plain HTTP. **To reach it from the internet, put it behind a reverse proxy or a tunnel with HTTPS.**
+- Only set `TRUSTED_IP_HEADER` if the panel is reachable through that proxy and nothing else.
+- The qBittorrent web interface is never exposed outside the container.
+- Passwords are hashed (PBKDF2), invitation links are single-use, and failed attempts are rate limited.
+
+Lost the only admin password?
+
+```sh
+docker compose exec -u 1000 selfseed python3 /app/app.py reset USERNAME
+```
+
+## Development
 
 ```sh
 for t in tests/test_*.py; do PYTHONPATH=app python3 -B "$t"; done
 ```
 
-## Usage
+Interface strings are written `{{English text}}` in pages and `t("English text")` in Python. Translations live in [app/i18n.py](app/i18n.py).
 
-Ne partage que des fichiers que tu as le droit de partager, et respecte les lois de ton pays.
+## Fair use
 
-## Licence
+Only share files you have the right to share, and follow the laws of your country.
+
+## License
 
 MIT

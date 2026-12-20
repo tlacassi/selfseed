@@ -1,85 +1,84 @@
 <!doctype html>
-<html lang="fr">
+<html lang="{{en}}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" href="/favicon.svg">
 <title>SelfSeed — Admin</title>
-<nav><b>SelfSeed</b><a href="/" class="on">Admin</a><a href="/torrents">Torrents</a><a href="/storage">Stockage</a><a href="/account">Comptes</a><button id="logout">Déconnexion</button></nav>
+<nav><b>SelfSeed</b><a href="/" class="on">Admin</a><a href="/torrents">Torrents</a><a href="/storage">{{Storage}}</a><a href="/account">{{Accounts}}</a><button id="logout">{{Sign out}}</button></nav>
 <main>
-<h1>Synthèse</h1>
-<div class="muted" id="sub">Chargement…</div>
+<h1>{{Overview}}</h1>
+<div class="muted" id="sub">{{Loading…}}</div>
 
 <div class="hero">
   <section class="card">
     <div class="head">
-      <h2 style="margin:0" id="title">Total envoyé</h2>
-      <div class="seg"><button data-k="up">Envoi</button><button data-k="down">Réception</button></div>
+      <h2 style="margin:0" id="title">{{Total uploaded}}</h2>
+      <div class="seg"><button data-k="up">{{Upload}}</button><button data-k="down">{{Download}}</button></div>
     </div>
     <div class="muted" id="when"></div>
     <div class="big" id="total">–</div>
     <span class="pill" id="sratio"></span> <span class="muted" id="savg"></span>
     <div class="chart" id="chart"></div>
     <div class="axis"><span id="from"></span><span id="to"></span></div>
-    <div class="seg"><button data-p="hour">1H</button><button data-p="today">Aujourd'hui</button><button data-p="all">Tout</button></div>
+    <div class="seg"><button data-p="hour">1H</button><button data-p="today">{{Today}}</button><button data-p="all">{{All}}</button></div>
     <div class="muted" id="since" style="margin-top:10px"></div>
   </section>
   <section class="card">
-    <h2>Stockage</h2>
+    <h2>{{Storage}}</h2>
     <div class="donut" id="donut"></div>
-    <div class="legend"><span><i style="background:var(--accent)"></i>Occupé</span><span id="used">–</span></div>
-    <div class="legend"><span><i style="background:#2a2a30"></i>Quota restant</span><span id="free">–</span></div>
-    <div class="legend"><span><i style="background:var(--violet)"></i>Libre sur le disque</span><span id="disk">–</span></div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>{{Used}}</span><span id="used">–</span></div>
+    <div class="legend"><span><i style="background:#2a2a30"></i>{{Quota left}}</span><span id="free">–</span></div>
+    <div class="legend"><span><i style="background:var(--violet)"></i>{{Free on disk}}</span><span id="disk">–</span></div>
   </section>
 </div>
 
 <div class="stats">
-  <div class="stat">Envoi en cours<b id="up">–</b><span id="upl"></span></div>
-  <div class="stat">Réception en cours<b id="down">–</b><span id="downl"></span></div>
-  <div class="stat">Torrents actifs<b id="count">–</b><span>dans la seedbox</span></div>
+  <div class="stat">{{Uploading now}}<b id="up">–</b><span id="upl"></span></div>
+  <div class="stat">{{Downloading now}}<b id="down">–</b><span id="downl"></span></div>
+  <div class="stat">{{Active torrents}}<b id="count">–</b><span>{{in the seedbox}}</span></div>
 </div>
 
-<section class="card"><h2>Meilleurs torrents</h2><table><tbody id="top"></tbody></table></section>
+<section class="card"><h2>{{Top torrents}}</h2><table><tbody id="top"></tbody></table></section>
 
-<section class="card admin-only"><h2>Réglages</h2>
+<section class="card admin-only"><h2>{{Settings}}</h2>
 <form id="form">
-  <div class="row">Le reste du temps : envoi <input type="number" id="up_mbit" min="0" step="any" required>
-    réception <input type="number" id="down_mbit" min="0" step="any" required> Mbit/s</div>
+  <div class="row">{{Rest of the time: upload}} <input type="number" id="up_mbit" min="0" step="any" required>
+    {{download}} <input type="number" id="down_mbit" min="0" step="any" required> Mbit/s</div>
   <div id="slots"></div>
-  <button type="button" id="addslot">+ Plage horaire</button>
-  <div class="muted">0 = illimité. Si deux plages se chevauchent, la première gagne.</div>
-  <div class="row">Stockage maximum <input type="number" id="max_gb" min="1" step="any" required> Go</div>
-  <div class="row"><label><input type="checkbox" id="auto_delete"> Quand c'est plein, supprimer les torrents
-    les moins rentables, seedés depuis au moins</label>
-    <input type="number" id="min_seed_days" min="0" step="any" required> jours</div>
-  <button>Enregistrer</button> <span id="msg"></span>
+  <button type="button" id="addslot">{{+ Time slot}}</button>
+  <div class="muted">{{0 = unlimited. If two slots overlap, the first one wins.}}</div>
+  <div class="row">{{Maximum storage}} <input type="number" id="max_gb" min="1" step="any" required> {{GB}}</div>
+  <div class="row"><label><input type="checkbox" id="auto_delete"> {{When full, delete the least profitable torrents seeded for at least}}</label>
+    <input type="number" id="min_seed_days" min="0" step="any" required> {{days}}</div>
+  <button>{{Save}}</button> <span id="msg"></span>
 </form>
 
 </section>
 <section class="card admin-only"><h2>Services</h2>
 <table><tbody id="services"></tbody></table>
 <form id="svc">
-  <div class="row"><input id="sname" placeholder="Nom" required maxlength="40">
+  <div class="row"><input id="sname" placeholder="{{Name}}" required maxlength="40">
     <input id="surl" type="url" placeholder="https://…/api/torznab" required size="36"></div>
-  <div class="row"><input type="password" id="skey" placeholder="Clé de recherche (Torznab)" size="36" autocomplete="off"></div>
-  <button id="ssave">Ajouter le service</button> <button type="button" id="scancel" hidden>Annuler</button> <span id="smsg"></span>
-  <div class="muted">Tout service Torznab en https. En modifiant un service, une clé laissée vide est conservée.</div>
+  <div class="row"><input type="password" id="skey" placeholder="{{Search key (Torznab)}}" size="36" autocomplete="off"></div>
+  <button id="ssave">{{Add service}}</button> <button type="button" id="scancel" hidden>{{Cancel}}</button> <span id="smsg"></span>
+  <div class="muted">{{Any Torznab service over https. When editing, leave the key empty to keep it.}}</div>
 </form>
 
 </section>
-<section class="card"><h2>Journal</h2><div class="muted" id="log"></div></section>
+<section class="card"><h2>{{Activity}}</h2><div class="muted" id="log"></div></section>
 </main>
 
 <script src="/common.js"></script>
 <script>
-const lim = m => m ? 'limite ' + m + ' Mbit/s' : 'sans limite';
+const lim = m => m ? '{{limit}} ' + m + ' Mbit/s' : '{{no limit}}';
 let loaded = false, period = 'hour', history = null, editing = null;
 
 function addSlot(s = {start: '18:00', end: '23:00', up_mbit: 100, down_mbit: 0}) {
   const d = document.createElement('div');
   d.className = 'row slot';
-  d.innerHTML = 'De <input type="time" class="start" required> à <input type="time" class="end" required> : envoi ' +
-    '<input type="number" class="up_mbit" min="0" step="any" required> réception ' +
+  d.innerHTML = '{{From}} <input type="time" class="start" required> {{to}} <input type="time" class="end" required> {{: upload}} ' +
+    '<input type="number" class="up_mbit" min="0" step="any" required> {{download}} ' +
     '<input type="number" class="down_mbit" min="0" step="any" required> <button type="button">✕</button>';
   for (const k of Object.keys(s)) d.querySelector('.' + k).value = s[k];
   d.querySelector('button').onclick = () => d.remove();
@@ -90,7 +89,7 @@ async function refresh() {
   let s;
   try { s = await api('/api/status'); } catch (e) { $('sub').textContent = e.message; return; }
   const n = s.now, c = s.config;
-  $('sub').textContent = n.time + (n.slot ? ' · plage ' + n.slot + ' active' : ' · réglage de base');
+  $('sub').textContent = n.time + (n.slot ? ' · {{active slot}} ' + n.slot : ' · {{default limits}}');
   $('up').textContent = speed(n.up_speed); $('upl').textContent = lim(n.up_mbit);
   $('down').textContent = speed(n.down_speed); $('downl').textContent = lim(n.down_mbit);
   $('count').textContent = s.torrents.length;
@@ -117,24 +116,24 @@ function draw() {
   const p = history[period];
   for (const x of document.querySelectorAll('[data-p]')) x.className = x.dataset.p === period ? 'on' : '';
   for (const x of document.querySelectorAll('[data-k]')) x.className = x.dataset.k === kind ? 'on' : '';
-  // Aujourd'hui s'arrête à l'heure actuelle ; la courbe part de zéro et cumule.
+  // Today stops at the current hour. The curve starts at zero and accumulates.
   const slots = period === 'today' ? p.series.slice(0, new Date().getHours() + 1) : p.series;
   let sum = 0;
   const values = [0, ...slots.map(x => sum += x[kind])];
   const show = i => {
     $('total').textContent = size(i === null ? p[kind] : values[i]);
-    $('when').textContent = i === null || i === 0 ? {hour: 'Dernière heure', today: 'Aujourd’hui', all: 'Depuis le début'}[period] : 'À ' + slots[i - 1].label;
+    $('when').textContent = i === null || i === 0 ? {hour: '{{Last hour}}', today: '{{Today}}', all: '{{Since the start}}'}[period] : '{{At}} ' + slots[i - 1].label;
   };
-  $('title').textContent = kind === 'up' ? 'Total envoyé' : 'Total reçu';
+  $('title').textContent = kind === 'up' ? '{{Total uploaded}}' : '{{Total downloaded}}';
   $('sratio').textContent = 'Ratio ' + (p.down ? (p.up / p.down).toFixed(2) : '–');
   const now = Date.now() / 1000;
   const start = period === 'hour' ? now - 3600 : period === 'today' ? new Date().setHours(0, 0, 0, 0) / 1000 : history.since;
-  $('savg').textContent = 'moyenne ' + speed(p[kind] / Math.max(60, now - Math.max(start, history.since)));
+  $('savg').textContent = '{{average}} ' + speed(p[kind] / Math.max(60, now - Math.max(start, history.since)));
   areaChart($('chart'), values, kind === 'up' ? '#3ee6a0' : '#8b7cf6', show);
   show(null);
   $('from').textContent = slots[0].label;
   $('to').textContent = slots[slots.length - 1].label;
-  $('since').textContent = 'Mesures depuis le ' + new Date(history.since * 1000).toLocaleString('fr-FR') + '.';
+  $('since').textContent = '{{Measured since}} ' + new Date(history.since * 1000).toLocaleString('{{en-GB}}') + '.';
 }
 
 async function loadStats() {
@@ -145,7 +144,7 @@ function edit(s) {
   editing = s && s.id;
   $('svc').reset();
   if (s) { $('sname').value = s.name; $('surl').value = s.url; }
-  $('ssave').textContent = s ? 'Enregistrer le service' : 'Ajouter le service';
+  $('ssave').textContent = s ? '{{Save service}}' : '{{Add service}}';
   $('scancel').hidden = !s;
 }
 
@@ -153,9 +152,9 @@ async function loadServices() {
   const list = await api('/api/services');
   $('services').replaceChildren(...list.map(s => row(
     s.name, s.url,
-    button('Modifier', () => edit(s)),
+    button('{{Edit}}', () => edit(s)),
     button('✕', async () => {
-      if (!confirm('Retirer le service « ' + s.name + ' » et ses clés ?')) return;
+      if (!confirm('{{Remove this service and its key?}} ' + s.name)) return;
       await api('/api/service/delete', {id: s.id});
       edit(); loadServices();
     }))));
@@ -166,7 +165,7 @@ $('svc').onsubmit = async ev => {
   try {
     await api('/api/service', {id: editing, name: $('sname').value, url: $('surl').value,
       key: $('skey').value});
-    $('smsg').textContent = 'Enregistré ✓';
+    $('smsg').textContent = '{{Saved ✓}}';
     edit(); loadServices();
   } catch (e) { $('smsg').textContent = e.message; }
 };
@@ -179,7 +178,7 @@ $('form').onsubmit = async ev => {
     slots: [...document.querySelectorAll('.slot')].map(d => Object.fromEntries(
       ['start', 'end', 'up_mbit', 'down_mbit'].map(k => [k, d.querySelector('.' + k).value])))};
   for (const k of ['up_mbit', 'down_mbit', 'max_gb', 'min_seed_days']) c[k] = $(k).value;
-  try { await api('/api/config', c); $('msg').textContent = 'Enregistré ✓'; }
+  try { await api('/api/config', c); $('msg').textContent = '{{Saved ✓}}'; }
   catch (e) { $('msg').textContent = e.message; }
   refresh();
 };

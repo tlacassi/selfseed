@@ -4,7 +4,7 @@ PUID="${PUID:-1000}"
 PGID="${PGID:-1000}"
 mkdir -p "$STATE_DIR" "$QBIT_PROFILE/qBittorrent/config" "$DATA_DIR/torrents"
 
-# Premier démarrage : qBittorrent n'écoute que dans le conteneur, seul le panneau est exposé.
+# First start: qBittorrent only listens inside the container, only the panel is exposed.
 conf="$QBIT_PROFILE/qBittorrent/config/qBittorrent.conf"
 [ -f "$conf" ] || cat > "$conf" <<CONF
 [LegalNotice]

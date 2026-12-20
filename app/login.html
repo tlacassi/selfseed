@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="{{en}}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
@@ -14,14 +14,14 @@
                   border: 1px solid #27272c; background: #222226; color: #ececee }
   button { background: #3ee6a0; border: 0; color: #141415; font-weight: 600; border-radius: 24px; margin-top: 12px; cursor: pointer }
 </style>
-<title>SelfSeed — connexion</title>
+<title>SelfSeed — {{sign in}}</title>
 <link rel="icon" href="/favicon.svg">
 <svg width="54" height="54" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 29V15" stroke="#3ee6a0" stroke-width="2.8" stroke-linecap="round"/><path d="M16 18c0-7-5-10-12-10 0 7 5 10 12 10zM16 14c0-6 4-9 11-9 0 6-4 9-11 9z" fill="#3ee6a0"/></svg>
 <h1>SelfSeed</h1>
 <form id="f">
-  <input id="u" required autocomplete="username" placeholder="Nom d'utilisateur">
-  <input type="password" id="p" required autocomplete="current-password" placeholder="Mot de passe">
-  <button>Se connecter</button>
+  <input id="u" required autocomplete="username" placeholder="{{Username}}">
+  <input type="password" id="p" required autocomplete="current-password" placeholder="{{Password}}">
+  <button>{{Sign in}}</button>
 </form>
 <p id="e"></p>
 <script>

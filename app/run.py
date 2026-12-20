@@ -1,4 +1,4 @@
-"""Lance qBittorrent et le panneau, et arrête proprement les deux."""
+"""Starts qBittorrent and the panel, and stops both cleanly."""
 import os
 import signal
 import subprocess
@@ -17,7 +17,7 @@ def stop(*_):
 
 signal.signal(signal.SIGTERM, stop)
 signal.signal(signal.SIGINT, stop)
-os.wait()  # si l'un des deux s'arrête, on arrête tout et Docker relance
+os.wait()  # if either one stops, stop everything and let Docker restart
 stop()
 for child in children:
     child.wait()

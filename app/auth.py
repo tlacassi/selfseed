@@ -1,4 +1,4 @@
-"""Comptes, liens à usage unique, sessions et anti-force brute."""
+"""Accounts, single-use links, sessions and brute-force protection."""
 import hashlib
 import hmac
 import json
@@ -7,16 +7,18 @@ import secrets
 import threading
 import time
 
+from i18n import t
+
 STATE_DIR = os.environ.get("STATE_DIR", "/config/panel")
 MIN_PASSWORD = 6
 LINK_HOURS = 24
 SESSION_DAYS = 180
-WINDOW = 900            # secondes
-MAX_PER_IP = 5          # échecs par adresse et par fenêtre
-MAX_TOTAL = 100         # échecs toutes adresses confondues
+WINDOW = 900            # seconds
+MAX_PER_IP = 5          # failures per address per window
+MAX_TOTAL = 100         # failures across all addresses
 ROLES = ("admin", "member")
 lock = threading.RLock()
-failures = []           # (heure, adresse)
+failures = []           # (time, address)
 
 
 def load(name, default=None):
@@ -44,14 +46,14 @@ def stretch(password, salt):
 
 def secret_record(password):
     if not MIN_PASSWORD <= len(password) <= 200:
-        raise ValueError(f"Mot de passe : {MIN_PASSWORD} caractères minimum.")
+        raise ValueError(t("Password: 6 characters minimum."))
     salt = secrets.token_hex(16)
     return {"salt": salt, "hash": stretch(password, salt)}
 
 
 def users():
     found = load("users.json")
-    if found is None:  # ancienne version : un seul compte
+    if found is None:  # older version: a single account
         old = load("account.json")
         found = {old["user"]: {"salt": old["salt"], "hash": old["hash"], "role": "admin"}} if old else {}
         if found:
@@ -63,15 +65,15 @@ def has_account():
     return bool(users())
 
 
-# --- anti-force brute ------------------------------------------------------
+# --- brute-force protection -------------------------------------------------
 
 def attempt(ip, check, message):
-    """Vérifie un secret en comptant les échecs. Un seul essai à la fois."""
+    """Checks a secret while counting failures. One attempt at a time."""
     with lock:
         cutoff = time.time() - WINDOW
         failures[:] = [f for f in failures if f[0] > cutoff]
         if len(failures) >= MAX_TOTAL or sum(f[1] == ip for f in failures) >= MAX_PER_IP:
-            raise PermissionError("Trop d'essais. Réessaie dans 15 minutes.")
+            raise PermissionError(t("Too many attempts. Try again in 15 minutes."))
         result = check()
         if not result:
             failures.append((time.time(), ip))
@@ -80,21 +82,21 @@ def attempt(ip, check, message):
         return result
 
 
-# --- liens à usage unique --------------------------------------------------
+# --- single-use links -------------------------------------------------------
 
 def links():
     return {k: v for k, v in load("links.json", {}).items() if v["expires"] > time.time()}
 
 
 def new_link(role="member", user=None):
-    """Invitation, ou nouveau mot de passe si user est donné. Seule l'empreinte est stockée."""
+    """Invitation, or password reset when user is given. Only the hash is stored."""
     with lock:
         if user is not None and user not in users():
-            raise ValueError("Utilisateur inconnu.")
+            raise ValueError(t("Unknown user."))
         if role not in ROLES:
-            raise ValueError("Rôle inconnu.")
+            raise ValueError(t("Unknown role."))
         if not has_account():
-            role = "admin"  # le tout premier compte administre
+            role = "admin"  # the very first account is the admin
         token = secrets.token_urlsafe(32)
         save("links.json", {**links(), digest(token): {
             "role": role, "user": user, "expires": time.time() + LINK_HOURS * 3600}})
@@ -107,7 +109,7 @@ def revoke_link(link_id):
 
 
 def link_info(ip, token):
-    return attempt(ip, lambda: links().get(digest(token)), "Lien invalide, expiré ou déjà utilisé.")
+    return attempt(ip, lambda: links().get(digest(token)), t("Invalid, expired or already used link."))
 
 
 def register(ip, token, name, password):
@@ -115,44 +117,44 @@ def register(ip, token, name, password):
         link = link_info(ip, token)
         accounts = users()
         record = secret_record(password)
-        if link["user"]:  # nouveau mot de passe
+        if link["user"]:  # password reset
             name = link["user"]
             if name not in accounts:
-                raise ValueError("Ce compte n'existe plus.")
+                raise ValueError(t("This account no longer exists."))
             accounts[name].update(record)
             drop_sessions(name)
         else:
             name = name.strip()
             if not 1 <= len(name) <= 32:
-                raise ValueError("Nom d'utilisateur : 1 à 32 caractères.")
+                raise ValueError(t("Username: 1 to 32 characters."))
             if name.lower() in (n.lower() for n in accounts):
-                raise ValueError("Ce nom est déjà pris.")
+                raise ValueError(t("This name is already taken."))
             accounts[name] = {**record, "role": link["role"]}
         save("users.json", accounts)
         save("links.json", {k: v for k, v in links().items() if k != digest(token)})
         return open_session(name)
 
 
-# --- connexion et comptes --------------------------------------------------
+# --- sign-in and accounts ---------------------------------------------------
 
 def check_password(name, password):
     account = users().get(name)
     if len(password) > 200:
         return False
-    # Même calcul pour un nom inconnu : le temps de réponse ne le trahit pas.
+    # Same work for an unknown name, so response time does not reveal it.
     computed = stretch(password, account["salt"] if account else "00" * 16)
     return bool(account) and hmac.compare_digest(computed, account["hash"])
 
 
 def login(ip, name, password):
     name = name.strip()
-    attempt(ip, lambda: check_password(name, password), "Identifiants incorrects.")
+    attempt(ip, lambda: check_password(name, password), t("Wrong username or password."))
     return open_session(name)
 
 
 def change_password(ip, name, current, new, token):
     with lock:
-        attempt(ip, lambda: check_password(name, current), "Mot de passe actuel incorrect.")
+        attempt(ip, lambda: check_password(name, current), t("Wrong current password."))
         accounts = users()
         accounts[name].update(secret_record(new))
         save("users.json", accounts)
@@ -163,9 +165,9 @@ def delete_user(admin, name):
     with lock:
         accounts = users()
         if name == admin:
-            raise ValueError("Tu ne peux pas supprimer ton propre compte.")
+            raise ValueError(t("You cannot delete your own account."))
         if accounts.pop(name, None) is None:
-            raise ValueError("Utilisateur inconnu.")
+            raise ValueError(t("Unknown user."))
         save("users.json", accounts)
         save("links.json", {k: v for k, v in links().items() if v["user"] != name})
         drop_sessions(name)
@@ -187,7 +189,7 @@ def open_session(name):
 
 
 def session_user(token):
-    """(nom, rôle) de la personne connectée, sinon None."""
+    """(name, role) of the signed-in person, or None."""
     session = sessions().get(digest(token)) if token else None
     account = users().get(session["user"]) if session else None
     return (session["user"], account["role"]) if account else None

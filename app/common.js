@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const size = b => b >= 1e12 ? (b / 1e12).toFixed(2) + ' To' : b >= 1e9 ? (b / 1e9).toFixed(1) + ' Go' : (b / 1e6).toFixed(0) + ' Mo';
+const size = b => b >= 1e12 ? (b / 1e12).toFixed(2) + ' {{TB}}' : b >= 1e9 ? (b / 1e9).toFixed(1) + ' {{GB}}' : (b / 1e6).toFixed(0) + ' {{MB}}';
 const speed = b => (b * 8 / 1e6).toFixed(1) + ' Mbit/s';
 
 async function api(path, body) {
@@ -36,7 +36,7 @@ function button(label, action) {
 
 $('logout').onclick = async () => { await api('/api/logout', {}); location.replace('/'); };
 
-// --- habillage : barre latérale, courbe et anneau
+// --- look: sidebar, area chart and donut
 const ICONS = {
   '/': 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   '/torrents': 'M12 4v11M7 10l5 5 5-5M5 20h14',
@@ -56,7 +56,7 @@ for (const a of document.querySelectorAll('nav a')) {
   a.prepend(icon);
 }
 
-// Courbe cumulée ; au survol, onPoint(i) reçoit le point, puis null en sortant.
+// Cumulative curve. On hover onPoint(i) gets the point, then null on leave.
 function areaChart(box, values, color, onPoint) {
   const W = 1000, H = 230, max = Math.max(1, ...values) * 1.08;
   const x = i => values.length < 2 ? 0 : i / (values.length - 1) * W;
@@ -91,11 +91,11 @@ function donut(box, used, total) {
   if (share > 0) svg('circle', {cx: 95, cy: 95, r: R, fill: 'none', stroke: '#3ee6a0', 'stroke-width': 16,
     'stroke-dasharray': `${share * C} ${C}`}, root);
   const middle = document.createElement('div');
-  middle.append(el('b', Math.round(share * 100) + ' %'), el('span', 'du quota', 'muted'));
+  middle.append(el('b', Math.round(share * 100) + ' %'), el('span', '{{of quota}}', 'muted'));
   box.replaceChildren(root, middle);
 }
 
-// --- marque et droits
+// --- brand and permissions
 const logo = svg('svg', {viewBox: '0 0 32 32', class: 'logo'});
 svg('path', {d: 'M16 29V15'}, logo);
 svg('path', {d: 'M16 18c0-7-5-10-12-10 0 7 5 10 12 10zM16 14c0-6 4-9 11-9 0 6-4 9-11 9z', class: 'leaf'}, logo);

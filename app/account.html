@@ -1,34 +1,34 @@
 <!doctype html>
-<html lang="fr">
+<html lang="{{en}}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" href="/favicon.svg">
-<title>SelfSeed — Comptes</title>
-<nav><b>SelfSeed</b><a href="/">Admin</a><a href="/torrents">Torrents</a><a href="/storage">Stockage</a><a href="/account" class="on">Comptes</a><button id="logout">Déconnexion</button></nav>
+<title>SelfSeed — {{Accounts}}</title>
+<nav><b>SelfSeed</b><a href="/">Admin</a><a href="/torrents">Torrents</a><a href="/storage">{{Storage}}</a><a href="/account" class="on">{{Accounts}}</a><button id="logout">{{Sign out}}</button></nav>
 <main>
-<h1>Comptes</h1>
+<h1>{{Accounts}}</h1>
 <div class="muted" id="sub"></div>
 
-<section class="card"><h2>Mon mot de passe</h2>
+<section class="card"><h2>{{My password}}</h2>
 <form id="pw">
-  <div class="row"><input type="password" id="current" placeholder="Mot de passe actuel" required autocomplete="current-password">
-    <input type="password" id="next" placeholder="Nouveau (6 caractères min.)" required minlength="6" autocomplete="new-password" size="28">
-    <input type="password" id="again" placeholder="Répète le nouveau" required autocomplete="new-password"></div>
-  <button>Changer</button> <span id="pwmsg"></span>
+  <div class="row"><input type="password" id="current" placeholder="{{Current password}}" required autocomplete="current-password">
+    <input type="password" id="next" placeholder="{{New (6 characters min.)}}" required minlength="6" autocomplete="new-password" size="28">
+    <input type="password" id="again" placeholder="{{Repeat the new one}}" required autocomplete="new-password"></div>
+  <button>{{Change}}</button> <span id="pwmsg"></span>
 </form>
 </section>
 
-<section class="card admin-only"><h2>Utilisateurs</h2><table><tbody id="users"></tbody></table></section>
+<section class="card admin-only"><h2>{{Users}}</h2><table><tbody id="users"></tbody></table></section>
 
-<section class="card admin-only"><h2>Inviter quelqu'un</h2>
+<section class="card admin-only"><h2>{{Invite someone}}</h2>
 <div class="row">
-  <select id="role"><option value="member">Membre : voit et ajoute des torrents</option><option value="admin">Admin : tous les droits</option></select>
-  <button type="button" id="invite" class="on">Générer un lien</button>
+  <select id="role"><option value="member">{{Member: views and adds torrents}}</option><option value="admin">{{Admin: full access}}</option></select>
+  <button type="button" id="invite" class="on">{{Create link}}</button>
 </div>
 <div id="linkbox" hidden>
-  <div class="row"><input id="link" readonly style="flex:1"><button type="button" id="copy">Copier</button></div>
-  <div class="muted">Valable 24 h, une seule fois. Il n'est plus affiché ensuite.</div>
+  <div class="row"><input id="link" readonly style="flex:1"><button type="button" id="copy">{{Copy}}</button></div>
+  <div class="muted">{{Valid for 24 h, single use. It will not be shown again.}}</div>
 </div>
 <table><tbody id="links"></tbody></table>
 </section>
@@ -39,25 +39,25 @@
 function showLink(r) {
   $('link').value = (r.base || location.origin) + '/invite#' + r.token;
   $('linkbox').hidden = false;
-  $('copy').textContent = 'Copier';
+  $('copy').textContent = '{{Copy}}';
 }
 
 async function load() {
   const me = await api('/api/me');
-  $('sub').textContent = 'Connecté en tant que ' + me.user + ' · ' + (me.role === 'admin' ? 'admin' : 'membre');
+  $('sub').textContent = '{{Signed in as}} ' + me.user + ' · ' + (me.role === 'admin' ? 'admin' : '{{member}}');
   if (me.role !== 'admin') return;
   const r = await api('/api/users');
-  $('users').replaceChildren(...r.users.map(u => row(u.name, u.role === 'admin' ? 'admin' : 'membre',
-    button('Nouveau mot de passe', async () => { showLink(await api('/api/reset', {user: u.name})); load(); }),
+  $('users').replaceChildren(...r.users.map(u => row(u.name, u.role === 'admin' ? 'admin' : '{{member}}',
+    button('{{New password}}', async () => { showLink(await api('/api/reset', {user: u.name})); load(); }),
     u.name === me.user ? '' : button('✕', async () => {
-      if (!confirm('Supprimer le compte « ' + u.name + ' » ?')) return;
+      if (!confirm('{{Delete this account?}} ' + u.name)) return;
       await api('/api/user/delete', {user: u.name});
       load();
     }))));
   $('links').replaceChildren(...r.links.map(l => row(
-    l.user ? 'Mot de passe de ' + l.user : 'Invitation ' + (l.role === 'admin' ? 'admin' : 'membre'),
-    'expire le ' + new Date(l.expires * 1000).toLocaleString('fr-FR'),
-    button('Annuler', async () => { await api('/api/link/revoke', {id: l.id}); $('linkbox').hidden = true; load(); }))));
+    l.user ? '{{Password link for}} ' + l.user : '{{Invitation:}} ' + (l.role === 'admin' ? 'admin' : '{{member}}'),
+    '{{expires}} ' + new Date(l.expires * 1000).toLocaleString('{{en-GB}}'),
+    button('{{Cancel}}', async () => { await api('/api/link/revoke', {id: l.id}); $('linkbox').hidden = true; load(); }))));
 }
 
 $('invite').onclick = async () => { showLink(await api('/api/invite', {role: $('role').value})); load(); };
@@ -65,14 +65,14 @@ $('copy').onclick = async () => {
   $('link').select();
   if (navigator.clipboard) await navigator.clipboard.writeText($('link').value);
   else document.execCommand('copy');
-  $('copy').textContent = 'Copié ✓';
+  $('copy').textContent = '{{Copied ✓}}';
 };
 $('pw').onsubmit = async ev => {
   ev.preventDefault();
-  if ($('next').value !== $('again').value) { $('pwmsg').textContent = 'Les deux mots de passe diffèrent.'; return; }
+  if ($('next').value !== $('again').value) { $('pwmsg').textContent = '{{The two passwords differ.}}'; return; }
   try {
     await api('/api/password', {current: $('current').value, new: $('next').value});
-    $('pwmsg').textContent = 'Changé ✓ Tes autres appareils sont déconnectés.';
+    $('pwmsg').textContent = '{{Changed ✓ Your other devices have been signed out.}}';
     $('pw').reset();
   } catch (e) { $('pwmsg').textContent = e.message; }
 };

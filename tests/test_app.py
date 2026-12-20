@@ -33,9 +33,9 @@ class Rules(unittest.TestCase):
     def test_unprofitable_needs_age_and_low_upload(self):
         def u(h, days, uploaded):
             return {"hash": h, "size": 10 * GB, "progress": 1, "seeding_time": days * 86400, "uploaded": uploaded * GB}
-        torrents = [u("dort", 20, 0.1), u("rapporte", 20, 30), u("jeune", 2, 0)]
-        self.assertEqual([t["hash"] for t in app.unprofitable(torrents, app.DEFAULTS)], ["dort"])
-        fresh = [u("neuf", 0.5, 0)]
+        torrents = [u("idle", 20, 0.1), u("earning", 20, 30), u("young", 2, 0)]
+        self.assertEqual([t["hash"] for t in app.unprofitable(torrents, app.DEFAULTS)], ["idle"])
+        fresh = [u("fresh", 0.5, 0)]
         self.assertEqual(app.unprofitable(fresh, {**app.DEFAULTS, "min_seed_days": 0}), [])
 
     def test_auto_delete_off(self):

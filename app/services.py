@@ -1,4 +1,4 @@
-"""Services de recherche Torznab. N'ajoute jamais rien tout seul."""
+"""Torznab search services. Never adds anything on its own."""
 import hashlib
 import re
 import time
@@ -6,21 +6,23 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
-PAGES = 10  # de 100 résultats : le classement porte sur les 1000 derniers ajouts
-cache = {}  # (service, clé) -> (heure, résultats)
+from i18n import t
+
+PAGES = 10  # of 100 results: ranking covers the latest 1000 uploads
+cache = {}  # (service, key) -> (time, results)
 
 
 def fetch(url, host):
-    """Ne contacte que l'hôte du service, en https. L'adresse n'apparaît jamais dans les erreurs."""
+    """Only contacts the service host, over https. The URL never shows up in errors."""
     parts = urllib.parse.urlparse(url)
     if parts.scheme != "https" or parts.hostname != host:
-        raise ValueError("Adresse inattendue, rien n'a été téléchargé.")
+        raise ValueError(t("Unexpected address, nothing was downloaded."))
     req = urllib.request.Request(url, headers={"User-Agent": "seedbox-panel/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             return r.read(10_000_000)
     except OSError as e:
-        raise ValueError(f"{host} ne répond pas ({getattr(e, 'code', 'réseau')}).") from None
+        raise ValueError(t("{} is not responding ({}).").format(host, getattr(e, "code", "network"))) from None
 
 
 def host_of(service):
@@ -28,29 +30,29 @@ def host_of(service):
 
 
 def clean(raw, old=None):
-    """Valide un service saisi dans la page. Une clé laissée vide garde l'ancienne."""
+    """Validates a service typed in the page. An empty key keeps the old one."""
     old = old or {}
     name = str(raw.get("name", "")).strip()
     url = str(raw.get("url", "")).strip()
     parts = urllib.parse.urlparse(url)
     if not 1 <= len(name) <= 40:
-        raise ValueError("Donne un nom au service.")
+        raise ValueError(t("Give the service a name."))
     if parts.scheme != "https" or not parts.hostname or len(url) > 300:
-        raise ValueError("L'adresse Torznab doit commencer par https://")
-    # Une ancienne clé n'est jamais envoyée à une nouvelle adresse.
+        raise ValueError(t("The Torznab address must start with https://"))
+    # An old key is never sent to a new address.
     keep = old if old and host_of(old) == parts.hostname else {}
     service = {"id": old.get("id") or re.sub(r"[^a-z0-9]", "", name.lower())[:12] + hashlib.sha256(
         f"{name}{time.time()}".encode()).hexdigest()[:4], "name": name, "url": url}
     service["key"] = str(raw.get("key", "")).strip() or keep.get("key", "")
     if len(service["key"]) > 200:
-        raise ValueError("Clé trop longue.")
+        raise ValueError(t("Key too long."))
     if not service["key"]:
-        raise ValueError("La clé API est obligatoire.")
+        raise ValueError(t("The API key is required."))
     return service
 
 
 def public(service):
-    """Ce que la page a le droit de voir : jamais les clés."""
+    """What the page may see: never the keys."""
     return {"id": service["id"], "name": service["name"], "url": service["url"]}
 
 
@@ -58,9 +60,9 @@ def parse_xml(body):
     try:
         root = ET.fromstring(body)
     except ET.ParseError:
-        raise ValueError("Réponse illisible.") from None
+        raise ValueError(t("Unreadable response.")) from None
     if root.tag == "error":
-        raise ValueError("Le service répond : " + root.get("description", "erreur"))
+        raise ValueError(t("The service says:") + " " + root.get("description", "error"))
     return root
 
 
@@ -83,7 +85,7 @@ def parse_items(body):
             "size": int(item.findtext("size") or first("size")),
             "seeders": seeders,
             "leechers": max(int(first("peers")) - seeders, 0) if "peers" in attrs else int(first("leechers")),
-            "freeleech": float(first("downloadvolumefactor", "1")),  # 0 = gratuit
+            "freeleech": float(first("downloadvolumefactor", "1")),  # 0 = free
             "bonus": float(first("uploadvolumefactor", "1")),
             "url": url,
         })
@@ -101,7 +103,7 @@ def find(service, force=False):
         results = parse_items(fetch(service["url"] + joiner + query, host_of(service)))
         new = [i for i in results if i["id"] not in found]
         found.update((i["id"], i) for i in new)
-        # Les nouveaux ajouts décalent les pages : quelques doublons n'arrêtent pas la lecture.
+        # New uploads shift the pages, so a few duplicates do not stop the reading.
         if len(results) < 100 or not new:
             break
     items = list(found.values())
@@ -110,13 +112,13 @@ def find(service, force=False):
 
 
 def score(i):
-    """Ratio espéré : leechers à servir par seeder (moi compris).
+    """Expected ratio: leechers to serve per seeder (you included).
 
-    Sous 10 leechers, le chiffre est moins fiable, on le rabaisse. Un freeleech
-    ne compte pas en téléchargement et un bonus d'envoi compte plusieurs fois.
+    Below 10 leechers the figure is less reliable, so it is discounted. Freeleech
+    does not count as download and an upload bonus counts several times.
     """
     sure = min(i["leechers"], 10) / 10
-    volume = min(i["size"] / 1000**3, 20) ** 0.5  # plus gros = plus à envoyer, sans excès
+    volume = min(i["size"] / 1000**3, 20) ** 0.5  # bigger = more to upload, within reason
     return i["leechers"] / (i["seeders"] + 1) * sure * volume * i["bonus"] / max(i["freeleech"], 0.2)
 
 
@@ -138,6 +140,6 @@ def torrent(service, item_id):
                 url += ("&" if "?" in url else "?") + urllib.parse.urlencode({"apikey": service["key"]})
             body = fetch(url, host_of(service))
             if not body.startswith(b"d"):
-                raise ValueError("Le service n'a pas renvoyé un fichier torrent.")
+                raise ValueError(t("The service did not return a torrent file."))
             return item["title"], body
-    raise ValueError("Ce résultat n'est plus dans la liste, actualise.")
+    raise ValueError(t("This result is no longer listed, please refresh."))

@@ -1,32 +1,32 @@
 <!doctype html>
-<html lang="fr">
+<html lang="{{en}}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" href="/favicon.svg">
 <title>SelfSeed — Torrents</title>
-<nav><b>SelfSeed</b><a href="/">Admin</a><a href="/torrents" class="on">Torrents</a><a href="/storage">Stockage</a><a href="/account">Comptes</a><button id="logout">Déconnexion</button></nav>
+<nav><b>SelfSeed</b><a href="/">Admin</a><a href="/torrents" class="on">Torrents</a><a href="/storage">{{Storage}}</a><a href="/account">{{Accounts}}</a><button id="logout">{{Sign out}}</button></nav>
 <main>
 <h1>Torrents</h1>
 <div class="muted" id="sub"></div>
-<section class="card"><h2>Ajouter un fichier .torrent</h2>
+<section class="card"><h2>{{Add a .torrent file}}</h2>
 <input type="file" id="file" accept=".torrent" multiple>
 
 </section>
-<section class="card"><h2>Chercher</h2>
+<section class="card"><h2>{{Search}}</h2>
 <div class="row">
   <select id="service"></select>
-  <button type="button" id="best">Optimisé</button>
-  <button type="button" id="popular">Populaire</button>
-  <button type="button" id="reload">Actualiser</button>
+  <button type="button" id="best">{{Optimised}}</button>
+  <button type="button" id="popular">{{Popular}}</button>
+  <button type="button" id="reload">{{Refresh}}</button>
   <span class="muted" id="findmsg"></span>
 </div>
 <div class="muted" id="why"></div>
 <table><tbody id="finds"></tbody></table>
 
 </section>
-<section class="card"><h2>Mes torrents</h2>
-<table><thead><tr><th>Nom</th><th>Taille</th><th>État</th><th>Ratio</th><th>Envoyé</th><th></th></tr></thead>
+<section class="card"><h2>{{My torrents}}</h2>
+<table><thead><tr><th>{{Name}}</th><th>{{Size}}</th><th>{{Status}}</th><th>Ratio</th><th>{{Uploaded}}</th><th></th></tr></thead>
 <tbody id="list"></tbody></table>
 
 </section>
@@ -39,17 +39,17 @@ async function refresh() {
   let s;
   try { s = await api('/api/status'); } catch (e) { $('sub').textContent = e.message; return; }
   const free = Math.max(0, Math.min(s.config.max_gb - s.now.used_gb, s.now.avail_gb));
-  $('sub').textContent = 'Quota restant : ' + size(free * 1e9) + ' · libre sur le disque : ' + size(s.now.avail_gb * 1e9) +
-    ' · envoi ' + speed(s.now.up_speed);
+  $('sub').textContent = '{{Quota left:}} ' + size(free * 1e9) + ' · {{free on disk:}} ' + size(s.now.avail_gb * 1e9) +
+    ' · {{upload}} ' + speed(s.now.up_speed);
   $('list').replaceChildren(...s.torrents.map(t => {
-    const state = (t.tags || '').includes('quota') ? 'en attente de place'
+    const state = (t.tags || '').includes('quota') ? '{{waiting for space}}'
       : t.progress < 1 ? Math.floor(t.progress * 100) + ' %'
       : t.upspeed > 0 ? speed(t.upspeed) : 'seed';
     const remove = button('✕', async () => {
-      if (!confirm('Supprimer « ' + t.name + ' » et ses fichiers ?')) return;
+      if (!confirm('{{Delete this torrent and its files?}} ' + t.name)) return;
       await api('/api/delete', {hash: t.hash}); refresh();
     });
-    remove.title = 'Supprimer le torrent et ses fichiers';
+    remove.title = '{{Delete the torrent and its files}}';
     remove.className = 'admin-only';
     return row(t.name, size(t.size), state, t.ratio.toFixed(2), size(t.uploaded), remove);
   }));
@@ -59,19 +59,19 @@ async function finds(force) {
   const service = $('service').value;
   for (const m of ['best', 'popular']) $(m).className = m === sort ? 'on' : '';
   $('why').textContent = sort === 'best'
-    ? 'Beaucoup de leechers pour peu de seeders, plutôt gros : au moins 500 Mo, 2 leechers, et ça tient dans ton quota.'
-    : 'Le plus de monde (seeders + leechers).';
+    ? '{{Many leechers for few seeders, rather large: at least 500 MB, 2 leechers, and it fits your quota.}}'
+    : '{{The most peers (seeders + leechers).}}';
   if (!service) return;
-  $('findmsg').textContent = 'Recherche…';
+  $('findmsg').textContent = '{{Searching…}}';
   let r;
   try { r = await api('/api/finds?service=' + encodeURIComponent(service) + '&sort=' + sort + (force ? '&force' : '')); }
   catch (e) { $('findmsg').textContent = e.message; $('finds').replaceChildren(); return; }
-  $('findmsg').textContent = r.items.length ? r.items.length + ' résultats sur ' + r.scanned + ' ajouts récents' : 'Aucun résultat.';
+  $('findmsg').textContent = r.items.length ? r.items.length + ' {{results out of}} ' + r.scanned + ' {{recent uploads}}' : '{{No results.}}';
   $('finds').replaceChildren(...r.items.map(i => row(i.title, size(i.size), i.seeders + ' seed · ' + i.leechers + ' leech',
-    i.per_seeder + ' leech/seed' + (i.freeleech === 0 ? ' · freeleech' : '') + (i.bonus > 1 ? ' · envoi ×' + i.bonus : ''),
-    button('Ajouter', async b => {
+    i.per_seeder + ' leech/seed' + (i.freeleech === 0 ? ' · freeleech' : '') + (i.bonus > 1 ? ' · {{upload}} ×' + i.bonus : ''),
+    button('{{Add}}', async b => {
       b.disabled = true;
-      try { await api('/api/pick', {service, id: i.id}); b.textContent = 'Ajouté ✓'; refresh(); }
+      try { await api('/api/pick', {service, id: i.id}); b.textContent = '{{Added ✓}}'; refresh(); }
       catch (e) { b.disabled = false; alert(e.message); }
     }))));
 }
@@ -91,7 +91,7 @@ $('reload').onclick = () => finds(true);
 $('service').onchange = () => finds();
 api('/api/services').then(list => {
   $('service').replaceChildren(...list.map(s => new Option(s.name, s.id)));
-  if (!list.length) $('findmsg').textContent = 'Ajoute d’abord un service dans la page Admin.';
+  if (!list.length) $('findmsg').textContent = '{{Add a service on the Admin page first.}}';
   finds();
 });
 refresh();

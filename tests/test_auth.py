@@ -1,4 +1,4 @@
-"""Lance le vrai serveur en local et essaie de le contourner."""
+"""Runs the real server locally and tries to get around it."""
 import json
 import os
 import tempfile
@@ -70,7 +70,7 @@ class Auth(unittest.TestCase):
 
     def test_nothing_without_session(self):
         self.admin()
-        self.assertIn("Se connecter", self.call("/")[2])
+        self.assertIn("Sign in", self.call("/")[2])
         for path in ("/api/status", "/api/me", "/api/users", "/api/services", "/account", "/common.js"):
             self.assertEqual(self.call(path)[0], 401)
         for path in ("/api/config", "/api/add", "/api/invite", "/api/reset", "/api/password", "/api/user/delete"):

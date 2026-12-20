@@ -1,4 +1,4 @@
-"""Historique des octets envoyés et reçus, minute par minute (SQLite)."""
+"""Minute-by-minute history of uploaded and downloaded bytes (SQLite)."""
 import os
 import sqlite3
 import time
@@ -15,7 +15,7 @@ def connect():
 
 
 def record(up_total, down_total, now=None):
-    """Reçoit les compteurs de session de qBittorrent et stocke la différence."""
+    """Takes qBittorrent session counters and stores the difference."""
     minute = int(now or time.time()) // 60 * 60
     db = connect()
     with db:
@@ -23,7 +23,7 @@ def record(up_total, down_total, now=None):
         delta = []
         for name, total in (("up", up_total), ("down", down_total)):
             before = last.get(name, 0)
-            # Un compteur qui recule signifie que qBittorrent a redémarré.
+            # A counter going backwards means qBittorrent restarted.
             delta.append(total - before if total >= before else total)
             db.execute("INSERT OR REPLACE INTO counters VALUES (?, ?)", (name, total))
         db.execute("INSERT INTO samples VALUES (?, ?, ?) ON CONFLICT(t) DO UPDATE "
@@ -57,11 +57,11 @@ def summary(now=None):
         "hour": period(first_minute, 60, lambda t: (t - first_minute) // 60,
                        lambda i: datetime.fromtimestamp(first_minute + i * 60).strftime("%H:%M")),
         "today": period(midnight.timestamp(), 24, lambda t: datetime.fromtimestamp(t).hour,
-                        lambda i: f"{i} h"),
+                        lambda i: f"{i}:00"),
         "all": period(0, days, lambda t: (datetime.fromtimestamp(t).date() - first_day).days,
-                      lambda i: (first_day + timedelta(days=i)).strftime("%d.%m")),
+                      lambda i: (first_day + timedelta(days=i)).strftime("%d/%m")),
     }
-    # Le total depuis le début compte aussi les jours plus vieux que le graphique.
+    # The all-time total also counts days older than the chart.
     result["all"]["up"] = sum(r[1] for r in rows)
     result["all"]["down"] = sum(r[2] for r in rows)
     return result

@@ -1,34 +1,34 @@
 <!doctype html>
-<html lang="fr">
+<html lang="{{en}}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" href="/favicon.svg">
-<title>SelfSeed — Stockage</title>
-<nav><b>SelfSeed</b><a href="/">Admin</a><a href="/torrents">Torrents</a><a href="/storage" class="on">Stockage</a><a href="/account">Comptes</a><button id="logout">Déconnexion</button></nav>
+<title>SelfSeed — {{Storage}}</title>
+<nav><b>SelfSeed</b><a href="/">Admin</a><a href="/torrents">Torrents</a><a href="/storage" class="on">{{Storage}}</a><a href="/account">{{Accounts}}</a><button id="logout">{{Sign out}}</button></nav>
 
 <main>
-<h1>Stockage</h1>
+<h1>{{Storage}}</h1>
 <div class="stats">
-  <div class="stat">Quota restant<b id="free">–</b><meter id="bar" min="0" max="1" value="0"></meter><span class="muted" id="usedl"></span></div>
-  <div class="stat">Libre sur le disque<b id="disk">–</b><meter id="diskbar" min="0" max="1" value="0"></meter><span class="muted" id="diskl"></span></div>
-  <div class="stat">Ratio de la seedbox<b id="local">–</b><span class="muted" id="locall"></span></div>
+  <div class="stat">{{Quota left}}<b id="free">–</b><meter id="bar" min="0" max="1" value="0"></meter><span class="muted" id="usedl"></span></div>
+  <div class="stat">{{Free on disk}}<b id="disk">–</b><meter id="diskbar" min="0" max="1" value="0"></meter><span class="muted" id="diskl"></span></div>
+  <div class="stat">{{Seedbox ratio}}<b id="local">–</b><span class="muted" id="locall"></span></div>
 </div>
 
-<section class="card admin-only"><h2>Nettoyage des torrents peu rentables</h2>
+<section class="card admin-only"><h2>{{Clean up unprofitable torrents}}</h2>
 <form id="form">
-  <div class="row">Peu rentable : moins de <input type="number" id="min_ratio_day" min="0" step="any" required>
-    de ratio gagné par jour, après au moins <input type="number" id="min_seed_days" min="0" step="any" required> jours de seed</div>
-  <div class="row"><label><input type="checkbox" id="auto_clean"> Les supprimer automatiquement, fichiers compris</label></div>
-  <button>Enregistrer</button> <span id="msg"></span>
-  <div class="muted">0,02 par jour veut dire qu'un torrent de 10 Go envoie moins de 200 Mo par jour. Jamais avant un jour complet de seed.</div>
+  <div class="row">{{Unprofitable: less than}} <input type="number" id="min_ratio_day" min="0" step="any" required>
+    {{ratio gained per day, after at least}} <input type="number" id="min_seed_days" min="0" step="any" required> {{days of seeding}}</div>
+  <div class="row"><label><input type="checkbox" id="auto_clean"> {{Delete them automatically, files included}}</label></div>
+  <button>{{Save}}</button> <span id="msg"></span>
+  <div class="muted">{{0.02 per day means a 10 GB torrent uploads less than 200 MB a day. Never before a full day of seeding.}}</div>
 </form>
-<div class="row"><button type="button" id="clean" disabled>Rien à vider</button></div>
+<div class="row"><button type="button" id="clean" disabled>{{Nothing to clean}}</button></div>
 <table><tbody id="bad"></tbody></table>
 
 </section>
-<section class="card"><h2>Fichiers</h2>
-<table><thead><tr><th>Torrent</th><th>Taille</th><th>Sur le disque</th><th></th></tr></thead><tbody id="list"></tbody></table>
+<section class="card"><h2>{{Files}}</h2>
+<table><thead><tr><th>Torrent</th><th>{{Size}}</th><th>{{On disk}}</th><th></th></tr></thead><tbody id="list"></tbody></table>
 
 </section>
 </main>
@@ -42,16 +42,16 @@ async function refresh() {
   const n = s.now, c = s.config;
   $('free').textContent = size(Math.max(0, Math.min(c.max_gb - n.used_gb, n.avail_gb)) * 1e9);
   $('bar').value = n.used_gb / c.max_gb;
-  $('usedl').textContent = n.used_gb.toFixed(1) + ' Go occupés sur ' + c.max_gb + ' Go';
+  $('usedl').textContent = n.used_gb.toFixed(1) + ' {{GB used of}} ' + c.max_gb + ' {{GB}}';
   $('disk').textContent = size(n.avail_gb * 1e9);
   $('diskbar').value = 1 - n.avail_gb / n.disk_gb;
-  $('diskl').textContent = 'volume de ' + n.disk_gb.toFixed(0) + ' Go';
+  $('diskl').textContent = '{{volume size:}} ' + n.disk_gb.toFixed(0) + ' {{GB}}';
   if (!loaded) {
     for (const k of ['min_ratio_day', 'min_seed_days']) $(k).value = c[k];
     $('auto_clean').checked = c.auto_clean;
     loaded = true;
   }
-  // La liste n'est reconstruite que si elle change, pour ne pas refermer les détails.
+  // Only rebuild the list when it changes, so open details stay open.
   const sig = s.torrents.map(t => t.hash + Math.floor(t.progress * 100)).join();
   if (sig === signature) return;
   signature = sig;
@@ -64,7 +64,7 @@ async function refresh() {
       name.append(...files.map(f => el('div', f.name + ' · ' + size(f.size), 'muted')));
     };
     const remove = button('✕', async () => {
-      if (!confirm('Supprimer « ' + t.name + ' » et ses fichiers ?')) return;
+      if (!confirm('{{Delete this torrent and its files?}} ' + t.name)) return;
       await api('/api/delete', {hash: t.hash}); refresh(); loadBad();
     });
     remove.className = 'admin-only';
@@ -77,18 +77,18 @@ async function loadBad() {
   candidates = await api('/api/cleanup');
   const total = candidates.reduce((a, t) => a + t.size, 0);
   $('clean').disabled = !candidates.length;
-  $('clean').textContent = candidates.length ? 'Vider ' + candidates.length + ' torrents (' + size(total) + ')' : 'Rien à vider';
-  $('bad').replaceChildren(...candidates.map(t => row(t.name, size(t.size), t.per_day + ' de ratio par jour')));
+  $('clean').textContent = candidates.length ? '{{Delete}} ' + candidates.length + ' torrents (' + size(total) + ')' : '{{Nothing to clean}}';
+  $('bad').replaceChildren(...candidates.map(t => row(t.name, size(t.size), t.per_day + ' {{ratio per day}}')));
 }
 
 async function loadRatios() {
   const stats = await api('/api/stats');
   $('local').textContent = stats.all.down ? (stats.all.up / stats.all.down).toFixed(2) : '–';
-  $('locall').textContent = size(stats.all.up) + ' envoyés · ' + size(stats.all.down) + ' reçus';
+  $('locall').textContent = size(stats.all.up) + ' {{uploaded}} · ' + size(stats.all.down) + ' {{downloaded}}';
 }
 
 $('clean').onclick = async () => {
-  if (!confirm('Supprimer ces ' + candidates.length + ' torrents et leurs fichiers ? C’est définitif.')) return;
+  if (!confirm('{{Delete these torrents and their files? This cannot be undone.}} (' + candidates.length + ')')) return;
   await api('/api/cleanup', {hashes: candidates.map(t => t.hash)});
   refresh(); loadBad();
 };
@@ -96,10 +96,10 @@ $('form').onsubmit = async ev => {
   ev.preventDefault();
   if (!loaded) return;
   const auto = $('auto_clean').checked;
-  if (auto && !confirm('Les torrents peu rentables seront supprimés tout seuls, avec leurs fichiers. Continuer ?')) return;
+  if (auto && !confirm('{{Unprofitable torrents will be deleted automatically, with their files. Continue?}}')) return;
   try {
     await api('/api/config', {auto_clean: auto, min_ratio_day: $('min_ratio_day').value, min_seed_days: $('min_seed_days').value});
-    $('msg').textContent = 'Enregistré ✓';
+    $('msg').textContent = '{{Saved ✓}}';
   } catch (e) { $('msg').textContent = e.message; }
   refresh(); loadBad();
 };

@@ -10,11 +10,12 @@ services:
       - "${BT_PORT:-51413}:${BT_PORT:-51413}"
       - "${BT_PORT:-51413}:${BT_PORT:-51413}/udp"
     environment:
-      TZ: ${TZ:-Europe/Paris}
+      TZ: ${TZ:-UTC}
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}
       BT_PORT: ${BT_PORT:-51413}
       HTTP_PORT: ${HTTP_PORT:-8000}
+      UI_LANG: ${UI_LANG:-en}
       PUBLIC_URL: ${PUBLIC_URL:-}
       TRUSTED_IP_HEADER: ${TRUSTED_IP_HEADER:-}
     volumes:

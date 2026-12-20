@@ -11,7 +11,7 @@ class Stats(unittest.TestCase):
         noon = datetime(2026, 6, 15, 12, 0).timestamp()
         stats.record(100, 10, noon - 86400)
         stats.record(300, 10, noon - 120)
-        stats.record(50, 5, noon)  # qBittorrent a redémarré
+        stats.record(50, 5, noon)  # qBittorrent restarted
         r = stats.summary(noon)
         self.assertEqual((r["all"]["up"], r["all"]["down"]), (350, 15))
         self.assertEqual((r["today"]["up"], r["hour"]["up"]), (250, 250))
