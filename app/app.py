@@ -382,7 +382,7 @@ def qbit_log():
     except (OSError, ValueError):
         return []
     kinds = {1: "info", 2: "info", 4: "warning", 8: "error"}
-    return [{"time": datetime.fromtimestamp(r["timestamp"] / 1000).strftime("%Y-%m-%d %H:%M:%S"),
+    return [{"time": datetime.fromtimestamp(diag.seconds(r["timestamp"])).strftime("%Y-%m-%d %H:%M:%S"),
              "level": kinds.get(r["type"], "info"), "msg": diag.redact(r["message"])} for r in rows]
 
 

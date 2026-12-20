@@ -39,6 +39,11 @@ def redact(text):
     return LONG_HEX.sub("[hash]", text)
 
 
+def seconds(ts):
+    """qBittorrent versions differ: the log timestamp is in seconds or in milliseconds."""
+    return ts / 1000 if ts > 1e11 else ts
+
+
 # --- Journal -------------------------------------------------------------
 
 def record(level, msg):

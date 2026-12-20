@@ -70,6 +70,11 @@ class Issues(unittest.TestCase):
         self.assertEqual([i["level"] for i in found], ["error", "warn"])
 
 
+class Timestamps(unittest.TestCase):
+    def test_seconds_and_milliseconds_give_the_same_date(self):
+        self.assertEqual(diag.seconds(1_766_000_000), diag.seconds(1_766_000_000_000))
+
+
 class Journal(unittest.TestCase):
     def test_repeats_count_up_and_secrets_are_hidden(self):
         diag.events.clear()
