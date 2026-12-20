@@ -32,7 +32,7 @@ docker compose up -d --build
 docker compose logs selfseed     # the admin link is in there
 ```
 
-With Portainer: **Stacks → Add stack → Repository**, use this repository URL, add the variables below, deploy, then read the container logs.
+With Portainer: **Stacks → Add stack → Repository**, use this repository URL and add the variables below. Set `CONFIG_PATH` and `DATA_PATH` to absolute paths, deploy, then read the container logs.
 
 ## Settings
 
