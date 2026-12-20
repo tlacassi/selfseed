@@ -36,6 +36,14 @@ function button(label, action) {
 
 $('logout').onclick = async () => { await api('/api/logout', {}); location.replace('/'); };
 
+// --- custom cards
+const shown = f => f.value === null ? '–' : f.format === 'bytes' ? size(f.value) : String(f.value);
+function tile(label, f) {
+  const d = el('div', label, 'stat');
+  d.append(el('b', shown(f)));
+  return d;
+}
+
 // --- look: sidebar, area chart and donut
 const ICONS = {
   '/': 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',

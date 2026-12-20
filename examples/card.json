@@ -1,0 +1,10 @@
+{
+  "title": "My tracker account",
+  "url": "https://tracker.example/api/me",
+  "token": "paste-your-api-key",
+  "fields": [
+    {"label": "Uploaded", "value": "uploaded", "format": "bytes"},
+    {"label": "Downloaded", "value": "downloaded", "format": "bytes"},
+    {"label": "Ratio", "value": "uploaded / downloaded", "format": "ratio", "storage": true}
+  ]
+}

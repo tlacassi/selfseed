@@ -3,3 +3,4 @@ config/
 data/
 __pycache__/
 *.db
+/cards/

@@ -39,6 +39,7 @@
   <div class="stat">{{Active torrents}}<b id="count">–</b><span>{{in the seedbox}}</span></div>
 </div>
 
+<div id="cards" class="admin-only"></div>
 <section class="card"><h2>{{Top torrents}}</h2><table><tbody id="top"></tbody></table></section>
 
 <section class="card admin-only"><h2>{{Settings}}</h2>
@@ -140,6 +141,16 @@ async function loadStats() {
   try { history = await api('/api/stats'); draw(); } catch (e) { $('since').textContent = e.message; }
 }
 
+async function loadCards() {
+  if ((await api('/api/me')).role !== 'admin') return;
+  $('cards').replaceChildren(...(await api('/api/cards')).map(c => {
+    const box = el('section', '', 'card'), grid = el('div', '', 'stats');
+    grid.append(...c.fields.map(f => tile(f.label, f)));
+    box.append(el('h2', c.title), c.error ? el('div', c.error, 'muted') : grid);
+    return box;
+  }));
+}
+
 function edit(s) {
   editing = s && s.id;
   $('svc').reset();
@@ -184,7 +195,8 @@ $('form').onsubmit = async ev => {
 };
 for (const b of document.querySelectorAll('[data-p]')) b.onclick = () => { period = b.dataset.p; draw(); };
 for (const b of document.querySelectorAll('[data-k]')) b.onclick = () => { kind = b.dataset.k; draw(); };
-refresh(); loadStats(); loadServices();
+refresh(); loadStats(); loadServices(); loadCards();
+setInterval(loadCards, 300000);
 setInterval(refresh, 5000);
 setInterval(loadStats, 30000);
 </script>

@@ -13,6 +13,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import auth
+import cards
 import i18n
 import services
 import stats
@@ -432,6 +433,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, stats.summary())
             if url == "/api/services":
                 return self.send(200, [services.public(s) for s in service_list()])
+            if url == "/api/cards":
+                return self.send(200, cards.load())
             if url == "/api/cleanup":
                 cfg = config()
                 return self.send(200, [{"hash": t["hash"], "name": t["name"], "size": t["size"],

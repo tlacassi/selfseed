@@ -6,7 +6,7 @@ RUN apt-get update \
 
 COPY app/ /app/
 
-ENV STATE_DIR=/config/panel QBIT_PROFILE=/config/qbt DATA_DIR=/data PORT=8000 PYTHONUNBUFFERED=1
+ENV STATE_DIR=/config/panel CARDS_DIR=/config/cards QBIT_PROFILE=/config/qbt DATA_DIR=/data PORT=8000 PYTHONUNBUFFERED=1
 VOLUME ["/config", "/data"]
 EXPOSE 8000 51413 51413/udp
 HEALTHCHECK --interval=60s --timeout=10s \

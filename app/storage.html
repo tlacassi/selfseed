@@ -9,7 +9,7 @@
 
 <main>
 <h1>{{Storage}}</h1>
-<div class="stats">
+<div class="stats" id="tiles">
   <div class="stat">{{Quota left}}<b id="free">–</b><meter id="bar" min="0" max="1" value="0"></meter><span class="muted" id="usedl"></span></div>
   <div class="stat">{{Free on disk}}<b id="disk">–</b><meter id="diskbar" min="0" max="1" value="0"></meter><span class="muted" id="diskl"></span></div>
   <div class="stat">{{Seedbox ratio}}<b id="local">–</b><span class="muted" id="locall"></span></div>
@@ -72,6 +72,12 @@ async function refresh() {
   }));
 }
 
+async function loadCards() {
+  if ((await api('/api/me')).role !== 'admin') return;
+  for (const c of await api('/api/cards'))
+    $('tiles').append(...c.fields.filter(f => f.storage).map(f => tile(f.label + ' · ' + c.title, f)));
+}
+
 async function loadBad() {
   if ((await api('/api/me')).role !== 'admin') return;
   candidates = await api('/api/cleanup');
@@ -103,7 +109,7 @@ $('form').onsubmit = async ev => {
   } catch (e) { $('msg').textContent = e.message; }
   refresh(); loadBad();
 };
-refresh(); loadBad(); loadRatios();
+refresh(); loadBad(); loadRatios(); loadCards();
 setInterval(refresh, 5000);
 setInterval(loadBad, 30000);
 setInterval(loadRatios, 60000);

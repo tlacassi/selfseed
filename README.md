@@ -10,6 +10,7 @@ Your own seedbox, at home. A clean dark web panel on top of qBittorrent, in a si
 - **Storage quota**: downloads wait when it is full, and unprofitable torrents can be cleaned up.
 - **Statistics**: last hour, today, since the start.
 - **Search** any Torznab service, sorted by popularity or expected ratio. Adding stays manual.
+- **Custom cards**: show figures from any JSON API, such as your account on a service.
 - **Accounts**: admins and members, invitations by single-use link, password reset links.
 - **Languages**: English (default) and French.
 
@@ -49,6 +50,16 @@ All optional, set them in `.env` and run `docker compose up -d` again.
 | `PUID` / `PGID` | `1000` | Owner of the files |
 | `PUBLIC_URL` | empty | Public address, used in invitation links |
 | `TRUSTED_IP_HEADER` | empty | Visitor address header, behind a reverse proxy |
+
+## Custom cards
+
+Put JSON files in `CONFIG_PATH/cards/` to add your own cards to the overview page (admins only). Start from [examples/card.json](examples/card.json):
+
+- `url`: an https address returning JSON, read at most every 5 minutes. `token` is sent as `Authorization: Bearer`.
+- `value`: a dotted path in the answer, like `transfer.uploaded.total`. With `"format": "ratio"`, use `a / b`.
+- `format`: `bytes`, `number`, `text` or `ratio`. `"storage": true` also shows the figure on the storage page.
+
+Cards are data, not code, and live outside the repository: `git pull` never touches them.
 
 ## Updating
 
