@@ -1,0 +1,62 @@
+:root { color-scheme: dark; --bg: #0e0e10; --card: #17171a; --soft: #222226; --line: #27272c; --text: #ececee; --muted: #8b8b93;
+  --accent: #3ee6a0; --green: #4cc38a; --violet: #8b7cf6; --red: #e5707a }
+* { box-sizing: border-box }
+body { margin: 0; padding: 28px 32px 60px 252px; background: var(--bg); color: var(--text); font: 14px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif }
+nav { position: fixed; inset: 0 auto 0 0; width: 220px; padding: 24px 14px; display: flex; flex-direction: column; gap: 4px; border-right: 1px solid var(--line) }
+nav b { color: var(--accent); font-size: 21px; letter-spacing: -.5px; padding: 0 12px 22px }
+nav a { display: flex; gap: 11px; align-items: center; padding: 10px 12px; border-radius: 10px; color: var(--muted); text-decoration: none; font-weight: 500 }
+nav a:hover { color: var(--text); background: var(--card) }
+nav a.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 11%, transparent) }
+nav svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+nav button { margin-top: auto }
+main { max-width: 1060px; margin: 0 auto }
+h1 { font-size: 22px; font-weight: 600; margin: 0 0 2px; letter-spacing: -.3px }
+h2 { font-size: 15px; font-weight: 600; margin: 0 0 14px }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; margin-top: 16px; overflow-x: auto }
+.card:empty { display: none }
+.hero { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 16px }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap }
+.big { font-size: 38px; font-weight: 600; letter-spacing: -1.2px; font-variant-numeric: tabular-nums; margin-top: 4px }
+.pill { display: inline-block; padding: 3px 9px; border-radius: 7px; font-size: 12px; font-weight: 600; color: var(--green); background: color-mix(in srgb, var(--green) 13%, transparent) }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin-top: 16px }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; color: var(--muted); font-size: 13px }
+.stat b { display: block; color: var(--text); font-size: 26px; font-weight: 600; letter-spacing: -.6px; margin: 4px 0 2px; font-variant-numeric: tabular-nums }
+.card .stats { margin: 0 } .card .stat { background: var(--soft); border: 0 }
+meter { width: 100%; height: 6px; border: 0; background: var(--soft); border-radius: 6px }
+meter::-webkit-meter-bar { height: 6px; border: 0; background: var(--soft); border-radius: 6px }
+meter::-webkit-meter-optimum-value { background: var(--accent); border-radius: 6px }
+input, button, select { font: inherit; color: var(--text); background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px }
+input:focus, select:focus { outline: 1px solid var(--accent) }
+input[type=number] { width: 90px }
+input[type=checkbox] { accent-color: var(--accent) }
+button, input::file-selector-button { cursor: pointer; font-weight: 500 }
+input::file-selector-button { font: inherit; color: #141415; background: var(--accent); border: 0; border-radius: 20px; padding: 7px 16px; margin-right: 12px }
+button:hover { border-color: #46464e } button:disabled { opacity: .45; cursor: default }
+button.on, form button:not([type]), #ssave { background: var(--accent); border-color: var(--accent); color: #141415; font-weight: 600 }
+.seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--bg); border-radius: 22px }
+.seg button { border: 0; background: none; color: var(--muted); border-radius: 20px; padding: 5px 14px }
+.seg button.on { background: var(--soft); color: var(--text) }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 9px 0 }
+.muted { color: var(--muted); font-size: 13px }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums }
+th { color: var(--muted); font-weight: 500; font-size: 12px }
+td, th { text-align: left; padding: 11px 8px 11px 0; border-bottom: 1px solid var(--line) }
+tr:last-child td { border-bottom: 0 }
+td:first-child { word-break: break-word; min-width: 180px }
+td:last-child { text-align: right; padding-right: 0 }
+summary { cursor: pointer }
+.chart { position: relative; height: 230px; margin: 14px 0 6px }
+.chart svg { width: 100%; height: 100%; overflow: visible }
+.axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-bottom: 12px }
+.donut { position: relative; width: 190px; margin: 18px auto }
+.donut svg { display: block; transform: rotate(-90deg) }
+.donut div { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center }
+.donut b { font-size: 24px; letter-spacing: -.5px }
+.legend { display: flex; justify-content: space-between; padding: 6px 0; font-size: 13px }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 8px }
+@media (max-width: 760px) {
+  body { padding: 0 14px 40px }
+  nav { position: static; width: auto; flex-direction: row; flex-wrap: wrap; border: 0; border-bottom: 1px solid var(--line); margin: 0 -14px 16px; padding: 12px 10px }
+  nav b { width: 100%; padding-bottom: 6px } nav a { padding: 7px 9px } nav svg { display: none } nav button { margin: 0 0 0 auto }
+  .hero { grid-template-columns: minmax(0, 1fr) } .big { font-size: 30px }
+}

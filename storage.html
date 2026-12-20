@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/style.css">
+<title>Seedbox — Stockage</title>
+<nav><b>Seedbox</b><a href="/">Admin</a><a href="/torrents">Torrents</a><a href="/storage" class="on">Stockage</a><button id="logout">Déconnexion</button></nav>
+
+<main>
+<h1>Stockage</h1>
+<div class="stats">
+  <div class="stat">Quota restant<b id="free">–</b><meter id="bar" min="0" max="1" value="0"></meter><span class="muted" id="usedl"></span></div>
+  <div class="stat">Libre sur le disque<b id="disk">–</b><meter id="diskbar" min="0" max="1" value="0"></meter><span class="muted" id="diskl"></span></div>
+  <div class="stat">Ratio de la seedbox<b id="local">–</b><span class="muted" id="locall"></span></div>
+</div>
+
+<section class="card"><h2>Nettoyage des torrents peu rentables</h2>
+<form id="form">
+  <div class="row">Peu rentable : moins de <input type="number" id="min_ratio_day" min="0" step="any" required>
+    de ratio gagné par jour, après au moins <input type="number" id="min_seed_days" min="0" step="any" required> jours de seed</div>
+  <div class="row"><label><input type="checkbox" id="auto_clean"> Les supprimer automatiquement, fichiers compris</label></div>
+  <button>Enregistrer</button> <span id="msg"></span>
+  <div class="muted">0,02 par jour veut dire qu'un torrent de 10 Go envoie moins de 200 Mo par jour. Jamais avant un jour complet de seed.</div>
+</form>
+<div class="row"><button type="button" id="clean" disabled>Rien à vider</button></div>
+<table><tbody id="bad"></tbody></table>
+
+</section>
+<section class="card"><h2>Fichiers</h2>
+<table><thead><tr><th>Torrent</th><th>Taille</th><th>Sur le disque</th><th></th></tr></thead><tbody id="list"></tbody></table>
+
+</section>
+</main>
+<script src="/common.js"></script>
+<script>
+let loaded = false, candidates = [], signature = '';
+
+async function refresh() {
+  let s;
+  try { s = await api('/api/status'); } catch (e) { $('usedl').textContent = e.message; return; }
+  const n = s.now, c = s.config;
+  $('free').textContent = size(Math.max(0, Math.min(c.max_gb - n.used_gb, n.avail_gb)) * 1e9);
+  $('bar').value = n.used_gb / c.max_gb;
+  $('usedl').textContent = n.used_gb.toFixed(1) + ' Go occupés sur ' + c.max_gb + ' Go';
+  $('disk').textContent = size(n.avail_gb * 1e9);
+  $('diskbar').value = 1 - n.avail_gb / n.disk_gb;
+  $('diskl').textContent = 'volume de ' + n.disk_gb.toFixed(0) + ' Go';
+  if (!loaded) {
+    for (const k of ['min_ratio_day', 'min_seed_days']) $(k).value = c[k];
+    $('auto_clean').checked = c.auto_clean;
+    loaded = true;
+  }
+  // La liste n'est reconstruite que si elle change, pour ne pas refermer les détails.
+  const sig = s.torrents.map(t => t.hash + Math.floor(t.progress * 100)).join();
+  if (sig === signature) return;
+  signature = sig;
+  $('list').replaceChildren(...[...s.torrents].sort((a, b) => b.size - a.size).map(t => {
+    const name = document.createElement('details');
+    name.append(el('summary', t.name));
+    name.ontoggle = async () => {
+      if (!name.open || name.children.length > 1) return;
+      const files = await api('/api/files?hash=' + t.hash);
+      name.append(...files.map(f => el('div', f.name + ' · ' + size(f.size), 'muted')));
+    };
+    return row(name, size(t.size), size(t.size * t.progress), button('✕', async () => {
+      if (!confirm('Supprimer « ' + t.name + ' » et ses fichiers ?')) return;
+      await api('/api/delete', {hash: t.hash}); refresh(); loadBad();
+    }));
+  }));
+}
+
+async function loadBad() {
+  candidates = await api('/api/cleanup');
+  const total = candidates.reduce((a, t) => a + t.size, 0);
+  $('clean').disabled = !candidates.length;
+  $('clean').textContent = candidates.length ? 'Vider ' + candidates.length + ' torrents (' + size(total) + ')' : 'Rien à vider';
+  $('bad').replaceChildren(...candidates.map(t => row(t.name, size(t.size), t.per_day + ' de ratio par jour')));
+}
+
+async function loadRatios() {
+  const stats = await api('/api/stats');
+  $('local').textContent = stats.all.down ? (stats.all.up / stats.all.down).toFixed(2) : '–';
+  $('locall').textContent = size(stats.all.up) + ' envoyés · ' + size(stats.all.down) + ' reçus';
+}
+
+$('clean').onclick = async () => {
+  if (!confirm('Supprimer ces ' + candidates.length + ' torrents et leurs fichiers ? C’est définitif.')) return;
+  await api('/api/cleanup', {hashes: candidates.map(t => t.hash)});
+  refresh(); loadBad();
+};
+$('form').onsubmit = async ev => {
+  ev.preventDefault();
+  if (!loaded) return;
+  const auto = $('auto_clean').checked;
+  if (auto && !confirm('Les torrents peu rentables seront supprimés tout seuls, avec leurs fichiers. Continuer ?')) return;
+  try {
+    await api('/api/config', {auto_clean: auto, min_ratio_day: $('min_ratio_day').value, min_seed_days: $('min_seed_days').value});
+    $('msg').textContent = 'Enregistré ✓';
+  } catch (e) { $('msg').textContent = e.message; }
+  refresh(); loadBad();
+};
+refresh(); loadBad(); loadRatios();
+setInterval(refresh, 5000);
+setInterval(loadBad, 30000);
+setInterval(loadRatios, 60000);
+</script>
+</html>

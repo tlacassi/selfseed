@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: dark }
+  body { font: 15px -apple-system, system-ui, sans-serif; background: #0e0e10; color: #ececee; min-height: 100vh; margin: 0;
+         display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; box-sizing: border-box }
+  h1 { color: #3ee6a0; font-size: 30px; letter-spacing: -.8px; margin: 0 0 18px }
+  form, p { width: 100%; max-width: 340px; text-align: center }
+  form { background: #17171a; border: 1px solid #27272c; border-radius: 18px; padding: 22px; box-sizing: border-box }
+  form[hidden] { display: none }
+  input, button { font: inherit; width: 100%; box-sizing: border-box; padding: 11px 13px; margin: 6px 0; border-radius: 11px;
+                  border: 1px solid #27272c; background: #222226; color: #ececee }
+  button { background: #3ee6a0; border: 0; color: #141415; font-weight: 600; border-radius: 24px; margin-top: 12px; cursor: pointer }
+</style>
+<title>Seedbox — créer le compte</title>
+<h1>Seedbox</h1>
+<p id="intro">Crée ton compte. Ce lien ne marche qu'une fois.</p>
+<form id="f">
+  <input id="u" required maxlength="64" autocomplete="username" placeholder="Nom d'utilisateur">
+  <input type="password" id="p" required minlength="12" autocomplete="new-password" placeholder="Mot de passe (12 caractères min.)">
+  <input type="password" id="p2" required autocomplete="new-password" placeholder="Répète le mot de passe">
+  <button>Créer le compte</button>
+</form>
+<p id="e"></p>
+<script>
+const token = location.hash.slice(1);
+if (!token) { f.hidden = true; intro.textContent = 'Ouvre le lien d’inscription complet pour créer le compte.'; }
+window.onhashchange = () => location.reload();
+f.onsubmit = async ev => {
+  ev.preventDefault();
+  if (p.value !== p2.value) { e.textContent = 'Les deux mots de passe diffèrent.'; return; }
+  const r = await fetch('/api/setup', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({token, user: u.value, password: p.value})});
+  if (r.ok) location.replace('/'); else e.textContent = (await r.json()).error;
+};
+</script>
+</html>

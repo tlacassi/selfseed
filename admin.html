@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/style.css">
+<title>Seedbox — Admin</title>
+<nav><b>Seedbox</b><a href="/" class="on">Admin</a><a href="/torrents">Torrents</a><a href="/storage">Stockage</a><button id="logout">Déconnexion</button></nav>
+<main>
+<h1>Synthèse</h1>
+<div class="muted" id="sub">Chargement…</div>
+
+<div class="hero">
+  <section class="card">
+    <div class="head">
+      <h2 style="margin:0" id="title">Total envoyé</h2>
+      <div class="seg"><button data-k="up">Envoi</button><button data-k="down">Réception</button></div>
+    </div>
+    <div class="muted" id="when"></div>
+    <div class="big" id="total">–</div>
+    <span class="pill" id="sratio"></span> <span class="muted" id="savg"></span>
+    <div class="chart" id="chart"></div>
+    <div class="axis"><span id="from"></span><span id="to"></span></div>
+    <div class="seg"><button data-p="hour">1H</button><button data-p="today">Aujourd'hui</button><button data-p="all">Tout</button></div>
+    <div class="muted" id="since" style="margin-top:10px"></div>
+  </section>
+  <section class="card">
+    <h2>Stockage</h2>
+    <div class="donut" id="donut"></div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>Occupé</span><span id="used">–</span></div>
+    <div class="legend"><span><i style="background:#2a2a30"></i>Quota restant</span><span id="free">–</span></div>
+    <div class="legend"><span><i style="background:var(--violet)"></i>Libre sur le disque</span><span id="disk">–</span></div>
+  </section>
+</div>
+
+<div class="stats">
+  <div class="stat">Envoi en cours<b id="up">–</b><span id="upl"></span></div>
+  <div class="stat">Réception en cours<b id="down">–</b><span id="downl"></span></div>
+  <div class="stat">Torrents actifs<b id="count">–</b><span>dans la seedbox</span></div>
+</div>
+
+<section class="card"><h2>Meilleurs torrents</h2><table><tbody id="top"></tbody></table></section>
+
+<section class="card"><h2>Réglages</h2>
+<form id="form">
+  <div class="row">Le reste du temps : envoi <input type="number" id="up_mbit" min="0" step="any" required>
+    réception <input type="number" id="down_mbit" min="0" step="any" required> Mbit/s</div>
+  <div id="slots"></div>
+  <button type="button" id="addslot">+ Plage horaire</button>
+  <div class="muted">0 = illimité. Si deux plages se chevauchent, la première gagne.</div>
+  <div class="row">Stockage maximum <input type="number" id="max_gb" min="1" step="any" required> Go</div>
+  <div class="row"><label><input type="checkbox" id="auto_delete"> Quand c'est plein, supprimer les torrents
+    les moins rentables, seedés depuis au moins</label>
+    <input type="number" id="min_seed_days" min="0" step="any" required> jours</div>
+  <button>Enregistrer</button> <span id="msg"></span>
+</form>
+
+</section>
+<section class="card"><h2>Services</h2>
+<table><tbody id="services"></tbody></table>
+<form id="svc">
+  <div class="row"><input id="sname" placeholder="Nom" required maxlength="40">
+    <input id="surl" type="url" placeholder="https://…/api/torznab" required size="36"></div>
+  <div class="row"><input type="password" id="skey" placeholder="Clé de recherche (Torznab)" size="36" autocomplete="off"></div>
+  <button id="ssave">Ajouter le service</button> <button type="button" id="scancel" hidden>Annuler</button> <span id="smsg"></span>
+  <div class="muted">Tout service Torznab en https. En modifiant un service, une clé laissée vide est conservée.</div>
+</form>
+
+</section>
+<section class="card"><h2>Journal</h2><div class="muted" id="log"></div></section>
+</main>
+
+<script src="/common.js"></script>
+<script>
+const lim = m => m ? 'limite ' + m + ' Mbit/s' : 'sans limite';
+let loaded = false, period = 'hour', history = null, editing = null;
+
+function addSlot(s = {start: '18:00', end: '23:00', up_mbit: 100, down_mbit: 0}) {
+  const d = document.createElement('div');
+  d.className = 'row slot';
+  d.innerHTML = 'De <input type="time" class="start" required> à <input type="time" class="end" required> : envoi ' +
+    '<input type="number" class="up_mbit" min="0" step="any" required> réception ' +
+    '<input type="number" class="down_mbit" min="0" step="any" required> <button type="button">✕</button>';
+  for (const k of Object.keys(s)) d.querySelector('.' + k).value = s[k];
+  d.querySelector('button').onclick = () => d.remove();
+  $('slots').append(d);
+}
+
+async function refresh() {
+  let s;
+  try { s = await api('/api/status'); } catch (e) { $('sub').textContent = e.message; return; }
+  const n = s.now, c = s.config;
+  $('sub').textContent = n.time + (n.slot ? ' · plage ' + n.slot + ' active' : ' · réglage de base');
+  $('up').textContent = speed(n.up_speed); $('upl').textContent = lim(n.up_mbit);
+  $('down').textContent = speed(n.down_speed); $('downl').textContent = lim(n.down_mbit);
+  $('count').textContent = s.torrents.length;
+  donut($('donut'), n.used_gb, c.max_gb);
+  $('used').textContent = size(n.used_gb * 1e9);
+  $('free').textContent = size(Math.max(0, Math.min(c.max_gb - n.used_gb, n.avail_gb)) * 1e9);
+  $('disk').textContent = size(n.avail_gb * 1e9);
+
+  const best = [...s.torrents].sort((a, b) => b.uploaded - a.uploaded).slice(0, 5);
+  $('top').replaceChildren(...best.map(t => row(t.name, size(t.uploaded), 'ratio ' + t.ratio.toFixed(2))));
+  $('log').replaceChildren(...s.log.map(l => el('div', l.t + '  ' + l.msg)));
+
+  if (!loaded) {
+    for (const k of ['up_mbit', 'down_mbit', 'max_gb', 'min_seed_days']) $(k).value = c[k];
+    $('auto_delete').checked = c.auto_delete;
+    c.slots.forEach(addSlot);
+    loaded = true;
+  }
+}
+
+let kind = 'up';
+function draw() {
+  if (!history) return;
+  const p = history[period];
+  for (const x of document.querySelectorAll('[data-p]')) x.className = x.dataset.p === period ? 'on' : '';
+  for (const x of document.querySelectorAll('[data-k]')) x.className = x.dataset.k === kind ? 'on' : '';
+  // Aujourd'hui s'arrête à l'heure actuelle ; la courbe part de zéro et cumule.
+  const slots = period === 'today' ? p.series.slice(0, new Date().getHours() + 1) : p.series;
+  let sum = 0;
+  const values = [0, ...slots.map(x => sum += x[kind])];
+  const show = i => {
+    $('total').textContent = size(i === null ? p[kind] : values[i]);
+    $('when').textContent = i === null || i === 0 ? {hour: 'Dernière heure', today: 'Aujourd’hui', all: 'Depuis le début'}[period] : 'À ' + slots[i - 1].label;
+  };
+  $('title').textContent = kind === 'up' ? 'Total envoyé' : 'Total reçu';
+  $('sratio').textContent = 'Ratio ' + (p.down ? (p.up / p.down).toFixed(2) : '–');
+  const now = Date.now() / 1000;
+  const start = period === 'hour' ? now - 3600 : period === 'today' ? new Date().setHours(0, 0, 0, 0) / 1000 : history.since;
+  $('savg').textContent = 'moyenne ' + speed(p[kind] / Math.max(60, now - Math.max(start, history.since)));
+  areaChart($('chart'), values, kind === 'up' ? '#3ee6a0' : '#8b7cf6', show);
+  show(null);
+  $('from').textContent = slots[0].label;
+  $('to').textContent = slots[slots.length - 1].label;
+  $('since').textContent = 'Mesures depuis le ' + new Date(history.since * 1000).toLocaleString('fr-FR') + '.';
+}
+
+async function loadStats() {
+  try { history = await api('/api/stats'); draw(); } catch (e) { $('since').textContent = e.message; }
+}
+
+function edit(s) {
+  editing = s && s.id;
+  $('svc').reset();
+  if (s) { $('sname').value = s.name; $('surl').value = s.url; }
+  $('ssave').textContent = s ? 'Enregistrer le service' : 'Ajouter le service';
+  $('scancel').hidden = !s;
+}
+
+async function loadServices() {
+  const list = await api('/api/services');
+  $('services').replaceChildren(...list.map(s => row(
+    s.name, s.url,
+    button('Modifier', () => edit(s)),
+    button('✕', async () => {
+      if (!confirm('Retirer le service « ' + s.name + ' » et ses clés ?')) return;
+      await api('/api/service/delete', {id: s.id});
+      edit(); loadServices();
+    }))));
+}
+
+$('svc').onsubmit = async ev => {
+  ev.preventDefault();
+  try {
+    await api('/api/service', {id: editing, name: $('sname').value, url: $('surl').value,
+      key: $('skey').value});
+    $('smsg').textContent = 'Enregistré ✓';
+    edit(); loadServices();
+  } catch (e) { $('smsg').textContent = e.message; }
+};
+$('scancel').onclick = () => edit();
+$('addslot').onclick = () => addSlot();
+$('form').onsubmit = async ev => {
+  ev.preventDefault();
+  if (!loaded) return;
+  const c = {auto_delete: $('auto_delete').checked,
+    slots: [...document.querySelectorAll('.slot')].map(d => Object.fromEntries(
+      ['start', 'end', 'up_mbit', 'down_mbit'].map(k => [k, d.querySelector('.' + k).value])))};
+  for (const k of ['up_mbit', 'down_mbit', 'max_gb', 'min_seed_days']) c[k] = $(k).value;
+  try { await api('/api/config', c); $('msg').textContent = 'Enregistré ✓'; }
+  catch (e) { $('msg').textContent = e.message; }
+  refresh();
+};
+for (const b of document.querySelectorAll('[data-p]')) b.onclick = () => { period = b.dataset.p; draw(); };
+for (const b of document.querySelectorAll('[data-k]')) b.onclick = () => { kind = b.dataset.k; draw(); };
+refresh(); loadStats(); loadServices();
+setInterval(refresh, 5000);
+setInterval(loadStats, 30000);
+</script>
+</html>
