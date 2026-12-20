@@ -1,3 +1,4 @@
+import time
 import unittest
 from datetime import datetime
 
@@ -56,7 +57,7 @@ class Rules(unittest.TestCase):
         import tempfile
         stats.STATE_DIR = diag.STATE_DIR = tempfile.mkdtemp()
         diag.events.clear()
-        app.seen.update(network=None, leech={})
+        app.seen.update(network=None, leech={}, since=0)
         crowd = {"hash": "c" * 40, "name": "Big", "num_incomplete": 24}
         app.watch({"connection_status": "connected"}, [crowd])
         app.watch({"connection_status": "firewalled"}, [{**crowd, "num_incomplete": 1}])
@@ -65,6 +66,11 @@ class Rules(unittest.TestCase):
         self.assertTrue(any("24" in m and "Big" in m for m in messages))
         app.watch({"connection_status": "firewalled"}, [{**crowd, "num_incomplete": 0}])
         self.assertEqual(len(diag.events), 2)  # a small drop is not worth a line
+        diag.events.clear()
+        app.seen.update(leech={}, since=time.time())  # just started: figures are not trusted yet
+        app.watch({"connection_status": "firewalled"}, [crowd])
+        app.watch({"connection_status": "firewalled"}, [{**crowd, "num_incomplete": 1}])
+        self.assertEqual(diag.events, [])
 
     def test_dead_torrents_need_a_full_empty_history(self):
         import stats

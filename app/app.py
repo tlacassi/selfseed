@@ -56,7 +56,7 @@ lock = threading.Lock()
 log = []
 last_error = [""]  # latest background failure, shown in the health checks
 tracker_cache = {}  # hash -> (time, trackers)
-seen = {"network": None, "leech": {}}  # what the last tick saw, to journal the changes
+seen = {"network": None, "leech": {}, "since": time.time()}  # to journal what changed
 
 
 def note(msg):
@@ -289,12 +289,19 @@ def watch(info, torrents):
         diag.record("warn" if network != "connected" else "info",
                     tr("Network status changed: {} → {}").format(seen["network"], network))
     seen["network"] = network
+    # Right after a start qBittorrent shows stale swarm figures: no alert for 10 minutes.
+    # Each torrent is compared with what it had up to 30 minutes ago, not 30 seconds ago.
+    clock = time.time()
+    settling = clock - seen["since"] < 600
     for t in torrents:
-        before, now = seen["leech"].get(t["hash"]), t.get("num_incomplete", -1)
-        if before is not None and now >= 0 and before - now >= 5 and now <= before / 2:
-            diag.record("warn", tr("Leechers in the swarm fell from {} to {}: {}").format(before, now, t["name"]))
-        if now >= 0:
-            seen["leech"][t["hash"]] = now
+        ref, now = seen["leech"].get(t["hash"]), t.get("num_incomplete", -1)
+        if now < 0:
+            continue
+        if ref and not settling and ref[0] - now >= 5 and now <= ref[0] / 2:
+            diag.record("warn", tr("Leechers in the swarm fell from {} to {}: {}").format(ref[0], now, t["name"]))
+            ref = None
+        if settling or not ref or clock - ref[1] >= 1800:
+            seen["leech"][t["hash"]] = (now, clock)
 
 
 def tick():
