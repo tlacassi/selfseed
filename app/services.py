@@ -63,10 +63,15 @@ def public(service):
 
 
 def parse_xml(body):
+    page = t("This address returns a web page, not a Torznab feed. It usually ends with /api or /api/torznab.")
     try:
         root = ET.fromstring(body)
     except ET.ParseError:
+        if body.lstrip()[:200].lower().startswith((b"<!doctype html", b"<html")):
+            raise ValueError(page) from None
         raise ValueError(t("Unreadable response.")) from None
+    if root.tag.lower().endswith("html"):
+        raise ValueError(page)
     if root.tag == "error":
         raise ValueError(t("The service says:") + " " + root.get("description", "error"))
     return root

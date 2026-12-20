@@ -27,6 +27,11 @@ class Services(unittest.TestCase):
         with self.assertRaises(ValueError):
             services.clean({"name": "x", "url": "http://indexer.example/api", "key": "k"})
 
+    def test_a_web_page_is_explained(self):
+        with self.assertRaises(ValueError) as e:
+            services.parse_items(b"<!DOCTYPE html><html><head></head></html>")
+        self.assertIn("web page", str(e.exception))
+
     def test_sorted_by_popularity_across_pages(self):
         pages = [feed(*(item(f"p{n}", 1, 1) for n in range(100))), feed(item("star", 40, 60))]
         services.fetch, real = lambda url, host: pages.pop(0), services.fetch

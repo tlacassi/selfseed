@@ -16,6 +16,7 @@
       <h2 style="margin:0" id="title">{{Total uploaded}}</h2>
       <div class="seg"><button data-k="up">{{Upload}}</button><button data-k="down">{{Download}}</button></div>
     </div>
+    <div class="seg" style="margin-bottom:8px"><button data-v="total">{{Data}}</button><button data-v="speed">{{Speed}}</button></div>
     <div class="muted" id="when"></div>
     <div class="big" id="total">–</div>
     <span class="pill" id="sratio"></span> <span class="muted" id="savg"></span>
@@ -111,25 +112,45 @@ async function refresh() {
   }
 }
 
-let kind = 'up';
+let kind = 'up', view = localStorage.view || 'total';
 function draw() {
   if (!history) return;
   const p = history[period];
   for (const x of document.querySelectorAll('[data-p]')) x.className = x.dataset.p === period ? 'on' : '';
   for (const x of document.querySelectorAll('[data-k]')) x.className = x.dataset.k === kind ? 'on' : '';
-  // Today stops at the current hour. The curve starts at zero and accumulates.
+  for (const x of document.querySelectorAll('[data-v]')) x.className = x.dataset.v === view ? 'on' : '';
+  // Today stops at the current hour.
   const slots = period === 'today' ? p.series.slice(0, new Date().getHours() + 1) : p.series;
-  let sum = 0;
-  const values = [0, ...slots.map(x => sum += x[kind])];
-  const show = i => {
-    $('total').textContent = size(i === null ? p[kind] : values[i]);
-    $('when').textContent = i === null || i === 0 ? {hour: '{{Last hour}}', today: '{{Today}}', all: '{{Since the start}}'}[period] : '{{At}} ' + slots[i - 1].label;
-  };
-  $('title').textContent = kind === 'up' ? '{{Total uploaded}}' : '{{Total downloaded}}';
-  $('sratio').textContent = 'Ratio ' + (p.down ? (p.up / p.down).toFixed(2) : '–');
   const now = Date.now() / 1000;
   const start = period === 'hour' ? now - 3600 : period === 'today' ? new Date().setHours(0, 0, 0, 0) / 1000 : history.since;
-  $('savg').textContent = '{{average}} ' + speed(p[kind] / Math.max(60, now - Math.max(start, history.since)));
+  const average = speed(p[kind] / Math.max(60, now - Math.max(start, history.since)));
+  const label = i => {
+    $('when').textContent = i === null ? {hour: '{{Last hour}}', today: '{{Today}}', all: '{{Since the start}}'}[period] : '{{At}} ' + slots[i].label;
+  };
+  let values, show;
+  if (view === 'speed') {
+    // Bytes per slot turned into a speed. The slot in progress only counts the time elapsed.
+    const length = period === 'hour' ? 60 : period === 'today' ? 3600 : 86400;
+    const begun = period === 'hour' ? Math.floor(now / 60) * 60 : period === 'today' ? new Date().setMinutes(0, 0, 0) / 1000
+      : new Date().setHours(0, 0, 0, 0) / 1000;
+    values = slots.map((x, i) => x[kind] / (i === slots.length - 1 ? Math.min(length, Math.max(60, now - begun)) : length));
+    show = i => {
+      $('total').textContent = speed(i === null ? p[kind] / Math.max(60, now - Math.max(start, history.since)) : values[i]);
+      label(i);
+    };
+    $('title').textContent = kind === 'up' ? '{{Upload speed}}' : '{{Download speed}}';
+    $('savg').textContent = '';
+  } else {
+    let sum = 0;
+    values = [0, ...slots.map(x => sum += x[kind])];
+    show = i => {
+      $('total').textContent = size(i === null ? p[kind] : values[i]);
+      label(i === null || i === 0 ? null : i - 1);
+    };
+    $('title').textContent = kind === 'up' ? '{{Total uploaded}}' : '{{Total downloaded}}';
+    $('savg').textContent = '{{average}} ' + average;
+  }
+  $('sratio').textContent = 'Ratio ' + (p.down ? (p.up / p.down).toFixed(2) : '–');
   areaChart($('chart'), values, kind === 'up' ? '#3ee6a0' : '#8b7cf6', show);
   show(null);
   $('from').textContent = slots[0].label;
@@ -207,6 +228,7 @@ $('form').onsubmit = async ev => {
 };
 for (const b of document.querySelectorAll('[data-p]')) b.onclick = () => { period = b.dataset.p; draw(); };
 for (const b of document.querySelectorAll('[data-k]')) b.onclick = () => { kind = b.dataset.k; draw(); };
+for (const b of document.querySelectorAll('[data-v]')) b.onclick = () => { view = localStorage.view = b.dataset.v; draw(); };
 refresh(); loadStats(); loadServices(); loadCards();
 setInterval(loadCards, 300000);
 setInterval(refresh, 5000);

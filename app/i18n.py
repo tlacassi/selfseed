@@ -258,6 +258,11 @@ FR = {
     'updating': 'mise à jour',
     'working': 'fonctionne',
     '{} leechers exist but none is connected to you: closed port or other seeders are preferred.': '{} leechers existent mais aucun n’est connecté à toi : port fermé, ou ils préfèrent d’autres seeders.',
+    'Data': 'Données',
+    'Speed': 'Vitesse',
+    'Upload speed': 'Vitesse d’envoi',
+    'Download speed': 'Vitesse de réception',
+    'This address returns a web page, not a Torznab feed. It usually ends with /api or /api/torznab.': 'Cette adresse renvoie une page web, pas un flux Torznab. Elle se termine en général par /api ou /api/torznab.',
     'Create the admin account (link valid 24 h):': 'Crée le compte admin (lien valable 24 h) :',
 }
 
