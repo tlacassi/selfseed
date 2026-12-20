@@ -74,9 +74,10 @@ class Services(unittest.TestCase):
         services.pauses.clear()
         services.MIN_GAP, gap = 0, services.MIN_GAP
         calls = []
+        body = b'<?xml version="1.0"?><error code="429" description="Rate limit exceeded. Retry in 37 seconds." />'
         def refuse(req, timeout=0):
             calls.append(req.full_url)
-            raise urllib.error.HTTPError(req.full_url, 429, "Too Many", {"Retry-After": "0"}, io.BytesIO(b"rate exceeded"))
+            raise urllib.error.HTTPError(req.full_url, 429, "Too Many", {}, io.BytesIO(body))
         real = urllib.request.urlopen
         urllib.request.urlopen = refuse
         self.addCleanup(setattr, urllib.request, "urlopen", real)
@@ -85,14 +86,19 @@ class Services(unittest.TestCase):
         with self.assertRaises(ValueError) as e:
             services.fetch(API, "indexer.example")
         self.assertIn("slow down", str(e.exception))
+        self.assertEqual(services.pauses["indexer.example"]["step"], 42)  # what it asked, plus a margin
         with self.assertRaises(ValueError):
             services.fetch(API, "indexer.example")
         self.assertEqual(len(calls), 1)  # during the pause nothing is sent
-        first = services.pauses["indexer.example"]["step"]
-        services.pauses["indexer.example"]["until"] = 0
+        services.pauses["indexer.example"]["until"] = time.time() - 1
         with self.assertRaises(ValueError):
             services.fetch(API, "indexer.example")
-        self.assertEqual(services.pauses["indexer.example"]["step"], 2 * first)
+        self.assertEqual(services.pauses["indexer.example"]["step"], 84)  # again soon after: twice as long
+
+    def test_the_wait_is_read_from_the_message(self):
+        self.assertEqual(services.retry_in(b"Rate limit exceeded. Retry in 3 seconds."), 3)
+        self.assertEqual(services.retry_in(b"retry after 2 min"), 120)
+        self.assertEqual(services.retry_in(b"Rate limit exceeded"), 0)
 
     def test_a_rate_message_in_a_normal_answer_also_pauses(self):
         self.assertTrue(services.too_many(b'{"error": "Rate limit exceeded"}'))

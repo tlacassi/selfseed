@@ -31,7 +31,7 @@ def paused(host, now=None):
 
 
 def until_text(when):
-    return time.strftime("%H:%M", time.localtime(when))
+    return time.strftime("%H:%M:%S", time.localtime(when))
 
 
 def wait_turn(host):
@@ -45,21 +45,35 @@ def wait_turn(host):
         last_call[host] = time.time()
 
 
-def slow_down(host, retry_after=None):
-    """The host refused for too many requests: pause, longer each time it happens again."""
+def retry_in(body):
+    """ "Retry in 37 seconds" -> 37, when the service says how long to wait."""
+    m = re.search(rb"retry (?:in|after) (\d+) ?(s|sec|second|min)", body[:3000].lower())
+    if not m:
+        return 0
+    return int(m.group(1)) * (60 if m.group(2) == b"min" else 1)
+
+
+def slow_down(host, retry_after=0):
+    """The host refused for too many requests: pause, longer each time it happens again.
+
+    When it says how long to wait, that is the pause (plus a margin); otherwise 10 minutes.
+    A new refusal within 10 minutes of the end of the last pause doubles it, up to 2 hours.
+    """
     with gate:
-        step = min(max(pauses.get(host, {}).get("step", 0) * 2, FIRST_PAUSE), MAX_PAUSE)
-        if retry_after:
-            step = max(step, min(retry_after, MAX_PAUSE))
-        pauses[host] = {"until": time.time() + step, "step": step}
+        now = time.time()
+        prev = pauses.get(host)
+        strikes = prev["strikes"] + 1 if prev and now - prev["until"] < 600 else 0
+        base = retry_after + 5 if retry_after else FIRST_PAUSE
+        step = min(base * 2 ** strikes, MAX_PAUSE)
+        pauses[host] = {"until": now + step, "step": step, "strikes": strikes}
         return pauses[host]["until"]
 
 
 def calm(host):
-    """A normal answer after a pause: the next refusal starts again from the first pause."""
+    """Ten quiet minutes after a pause: the next refusal starts again from the beginning."""
     with gate:
         p = pauses.get(host)
-        if p and time.time() >= p["until"]:
+        if p and time.time() >= p["until"] + 600:
             del pauses[host]
 
 
@@ -85,7 +99,7 @@ def fetch(url, host):
                 retry = int(e.headers.get("Retry-After", "") or 0)
             except ValueError:
                 retry = 0
-            until = slow_down(host, retry)
+            until = slow_down(host, retry or retry_in(body))
             raise ValueError(t("{} asked to slow down: no request until {}.").format(host, until_text(until))) from None
         if body.lstrip().startswith((b"<?xml", b"<error")):
             return body  # Torznab explains itself in XML, e.g. an invalid key
@@ -93,7 +107,7 @@ def fetch(url, host):
     except OSError as e:
         raise ValueError(t("{} is not responding ({}).").format(host, getattr(e, "code", "network"))) from None
     if too_many(body):
-        until = slow_down(host)
+        until = slow_down(host, retry_in(body))
         raise ValueError(t("{} asked to slow down: no request until {}.").format(host, until_text(until)))
     calm(host)
     return body
