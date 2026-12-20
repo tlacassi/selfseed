@@ -8,6 +8,7 @@ import secrets
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime
@@ -17,6 +18,7 @@ import auth
 import cards
 import diag
 import i18n
+import rekey
 import services
 import stats
 import suggest
@@ -554,6 +556,59 @@ def report():
     return {"generated": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "sections": sections}
 
 
+# --- Switching the tracker account ---------------------------------------
+
+BACKUP = "tracker-backup.json"  # holds the previous addresses (with their keys): 600, never exported
+
+
+def current_trackers():
+    out = {}
+    for t in qbit("torrents/info"):
+        out[t["hash"]] = [k["url"] for k in qbit("torrents/trackers?hash=" + t["hash"])
+                          if str(k.get("url", ""))[:4] in ("http", "udp:")]
+    return out
+
+
+def rekey_plan(service_id):
+    """Reads the new announce address from one small .torrent file fetched with the new key."""
+    s = service(service_id)
+    found = services.find(s)
+    if not found:
+        raise ValueError(tr("The service lists nothing, so the new address cannot be read."))
+    sample = min(found, key=lambda i: i["size"])
+    urls = rekey.announce_urls(services.download(s, sample))
+    if not urls:
+        raise ValueError(tr("The service gave a torrent without tracker address."))
+    current = current_trackers()
+    changes, already = rekey.plan(current, urls)
+    return changes, already, len(current)
+
+
+def rekey_apply(service_id):
+    changes, _, _ = rekey_plan(service_id)  # the slow part (requests to the service) stays outside the lock
+    if not changes:
+        raise ValueError(tr("Nothing to change: the torrents already use this account."))
+    with lock:
+        save(BACKUP, changes)
+        done = rekey.apply(qbit, changes, urllib.error.HTTPError)
+        tracker_cache.clear()
+    note(tr("Tracker account switched on {} trackers").format(done))
+    return done
+
+
+def rekey_undo():
+    with lock:
+        saved = load(BACKUP, [])
+        if not saved:
+            raise ValueError(tr("There is nothing to undo."))
+        done = rekey.apply(qbit, [{"hash": c["hash"], "old": c["new"], "new": c["old"]} for c in saved],
+                           urllib.error.HTTPError)
+        save(BACKUP, [])
+        tracker_cache.clear()
+    note(tr("Tracker account switch undone on {} trackers").format(done))
+    return done
+
+
 # --- Suggestions ---------------------------------------------------------
 
 def card_ratio():
@@ -732,6 +787,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, cards.load())
             if url == "/api/diag":
                 return self.send(200, {"health": health_checks(), "events": diag.events[:300], "qbit": qbit_log()[::-1]})
+            if url == "/api/rekey":
+                changes, already, total = rekey_plan(query.get("service", [""])[0])
+                return self.send(200, {**rekey.summary(changes, already, total), "undo": bool(load(BACKUP, []))})
             if url == "/api/suggest":
                 return self.send(200, suggestions())
             if url == "/api/suggest/count":
@@ -818,6 +876,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/user/delete":
                 auth.delete_user(name, str(data.get("user", "")))
                 return self.send(200, {"ok": True})
+            if self.path == "/api/rekey":
+                return self.send(200, {"done": rekey_apply(str(data.get("service", "")))})
+            if self.path == "/api/rekey/undo":
+                return self.send(200, {"done": rekey_undo()})
             if self.path == "/api/suggest/add":
                 return self.send(200, {"added": suggest_add(list(data.get("ids", [])))})
             if self.path == "/api/suggest/scan":

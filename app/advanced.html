@@ -20,6 +20,13 @@
 <div id="torrents" class="muted">{{Loading…}}</div>
 </section>
 
+<section class="card"><h2>{{Switch the tracker account}}</h2>
+<div class="muted">{{Use another account of the same tracker for the torrents you already have. Nothing is downloaded again: the files stay, only the tracker address of each torrent is replaced. First save the new key in the service (Admin page), then check, then switch. A backup of the old addresses is kept so you can undo.}}</div>
+<div class="muted">{{Some trackers forbid several accounts or moving a download to another one. Read their rules first: the risk is on your accounts.}}</div>
+<div class="row"><select id="rkservice"></select><button type="button" id="rkcheck">{{Check}}</button><button type="button" id="rkgo" class="on" disabled>{{Switch my torrents}}</button><button type="button" id="rkundo" hidden>{{Undo the last switch}}</button></div>
+<div id="rkresult" class="muted"></div>
+</section>
+
 <section class="card"><h2>{{Export}}</h2>
 <div class="muted">{{A report with the system, the settings, every torrent with its trackers and problems, and both journals. Safe to share.}}</div>
 <div class="row"><a class="btn" href="/api/report">{{Download the report (text)}}</a><a class="btn" href="/api/report?format=json">{{Download as JSON}}</a></div>
@@ -78,6 +85,32 @@ $('test').onclick = async () => {
     $('testmsg').textContent = '';
   } catch (e) { $('testmsg').textContent = e.message; }
   $('test').disabled = false;
+  load();
+};
+const rk = {ready: false};
+api('/api/services').then(list => $('rkservice').replaceChildren(...list.map(x => new Option(x.name, x.id))));
+async function rkstate() {
+  try { rk.last = await api('/api/rekey?service=' + encodeURIComponent($('rkservice').value)); }
+  catch (e) { $('rkresult').textContent = e.message; $('rkgo').disabled = true; return; }
+  const r = rk.last;
+  $('rkundo').hidden = !r.undo;
+  $('rkgo').disabled = !r.trackers;
+  $('rkresult').textContent = r.trackers
+    ? r.torrents + ' {{torrents will change, on}} ' + Object.entries(r.hosts).map(([h, n]) => h + ' (' + n + ')').join(', ') + '. ' + r.already + ' {{already use this account.}}'
+    : '{{Nothing to change: the torrents already use this account.}}';
+}
+$('rkcheck').onclick = async () => { $('rkresult').textContent = '{{Checking…}}'; await rkstate(); };
+$('rkgo').onclick = async () => {
+  if (!confirm('{{Switch the torrents to the account of this service? You can undo it afterwards.}}')) return;
+  $('rkgo').disabled = true;
+  try { const r = await api('/api/rekey', {service: $('rkservice').value}); await rkstate(); $('rkresult').textContent = r.done + ' {{trackers switched ✓}} ' + $('rkresult').textContent; }
+  catch (e) { $('rkresult').textContent = e.message; }
+  load();
+};
+$('rkundo').onclick = async () => {
+  if (!confirm('{{Put the previous tracker addresses back?}}')) return;
+  try { const r = await api('/api/rekey/undo', {}); $('rkresult').textContent = r.done + ' {{trackers restored ✓}}'; $('rkundo').hidden = true; }
+  catch (e) { $('rkresult').textContent = e.message; }
   load();
 };
 $('level').onchange = $('find').oninput = draw;

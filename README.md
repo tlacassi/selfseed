@@ -82,6 +82,10 @@ Optionally, torrents that had no leecher at all for a number of days can be dele
 - **Advanced page** (admins): health checks, a button that tests every service key and card, the problems of all torrents, and the panel and qBittorrent journals with filters. The panel journal also notes network status changes and swarms losing most of their leechers.
 - **Report**: "Download the report" gives a text (or JSON) file with the system, settings, every torrent with its trackers and problems, and both journals. API keys, tracker addresses, IPs and torrent hashes are removed, so it is safe to attach to a bug report.
 
+## Switching the tracker account
+
+If you move to another account of the same private tracker, you do not need to download again. Save the new key in the service on the Admin page, then open **Advanced → Switch the tracker account**: "Check" shows how many torrents would change, "Switch" replaces the tracker address of each one (the personal key in it) and re-announces, "Undo" puts the old addresses back. The new address is read from one small .torrent file fetched with the new key. The previous addresses are kept in a private file (mode 600) in the config folder, and never appear in the page or in reports. Check your tracker's rules about multiple accounts first.
+
 ## Disk use of the history
 
 Everything stays small on its own: traffic is kept per minute for 7 days and per hour after that, swarm snapshots are kept 30 days, the journal file rotates at 512 KB, and Docker logs are capped at 3 × 10 MB.
