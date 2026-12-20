@@ -64,8 +64,8 @@ An admin can replace a card's key from the page. Cards are data, not code, and l
 
 ## Diagnostics
 
-- **Torrents page**: click a torrent for its swarm (seeders and leechers, connected and total), speeds, availability and trackers. A ⛔ / ⚠️ icon appears when something is wrong: a tracker refusing the torrent, nobody downloading it, a crowded swarm, leechers that cannot reach you, a stuck download.
-- **Advanced page** (admins): health checks, a button that tests every service key and card, the problems of all torrents, and the panel and qBittorrent journals with filters.
+- **Torrents page**: click a torrent for its swarm (seeders and leechers, connected and total), speeds, availability and trackers. Two charts show the leechers in the swarm and your upload speed over the last 24 hours, so you can see when a swarm emptied. A ⛔ / ⚠️ icon appears when something is wrong: a tracker refusing the torrent, nobody downloading it, a crowded swarm, leechers that cannot reach you, a stuck download.
+- **Advanced page** (admins): health checks, a button that tests every service key and card, the problems of all torrents, and the panel and qBittorrent journals with filters. The panel journal also notes network status changes and swarms losing most of their leechers.
 - **Report**: "Download the report" gives a text (or JSON) file with the system, settings, every torrent with its trackers and problems, and both journals. API keys, tracker addresses, IPs and torrent hashes are removed, so it is safe to attach to a bug report.
 
 ## Updating

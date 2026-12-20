@@ -76,3 +76,5 @@ td[colspan] { text-align: left; padding-right: 0 }
 .flag { cursor: help }
 .detail .stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 8px }
 .detail .stat { padding: 10px 12px } .detail .stat b { font-size: 15px; letter-spacing: 0 }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 6px 0 12px }
+.chart.small { height: 100px; margin: 6px 0 0 }

@@ -50,6 +50,22 @@ class Rules(unittest.TestCase):
         torrents = [t("old", 80, days=30), t("huge", 500, progress=0.0, tags="quota")]
         self.assertEqual(run(torrents), [[], [], []])
 
+    def test_journal_notes_a_network_change_and_leechers_leaving(self):
+        import diag
+        import stats
+        import tempfile
+        stats.STATE_DIR = diag.STATE_DIR = tempfile.mkdtemp()
+        diag.events.clear()
+        app.seen.update(network=None, leech={})
+        crowd = {"hash": "c" * 40, "name": "Big", "num_incomplete": 24}
+        app.watch({"connection_status": "connected"}, [crowd])
+        app.watch({"connection_status": "firewalled"}, [{**crowd, "num_incomplete": 1}])
+        messages = [e["msg"] for e in diag.events]
+        self.assertTrue(any("connected" in m and "firewalled" in m for m in messages))
+        self.assertTrue(any("24" in m and "Big" in m for m in messages))
+        app.watch({"connection_status": "firewalled"}, [{**crowd, "num_incomplete": 0}])
+        self.assertEqual(len(diag.events), 2)  # a small drop is not worth a line
+
 
 if __name__ == "__main__":
     unittest.main()

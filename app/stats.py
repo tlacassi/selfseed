@@ -11,6 +11,8 @@ def connect():
     db = sqlite3.connect(os.path.join(STATE_DIR, "stats.db"), timeout=10)
     db.execute("CREATE TABLE IF NOT EXISTS samples (t INTEGER PRIMARY KEY, up INTEGER, down INTEGER)")
     db.execute("CREATE TABLE IF NOT EXISTS counters (name TEXT PRIMARY KEY, value INTEGER)")
+    db.execute("CREATE TABLE IF NOT EXISTS swarm (t INTEGER, hash TEXT, seeds INTEGER, leech INTEGER, "
+               "cseeds INTEGER, cleech INTEGER, up INTEGER, down INTEGER, PRIMARY KEY (t, hash))")
     return db
 
 
@@ -65,3 +67,29 @@ def summary(now=None):
     result["all"]["up"] = sum(r[1] for r in rows)
     result["all"]["down"] = sum(r[2] for r in rows)
     return result
+
+
+SWARM_STEP = 300          # one snapshot every 5 minutes
+SWARM_DAYS = 30
+
+
+def record_swarm(torrents, now=None):
+    """Keeps how crowded each torrent was: seeders and leechers (swarm, then connected) and speeds."""
+    now = int(now or time.time())
+    bucket = now // SWARM_STEP * SWARM_STEP
+    db = connect()
+    with db:
+        db.executemany("INSERT OR REPLACE INTO swarm VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
+            (bucket, t["hash"], t.get("num_complete", -1), t.get("num_incomplete", -1), t.get("num_seeds", 0),
+             t.get("num_leechs", 0), t.get("upspeed", 0), t.get("dlspeed", 0)) for t in torrents])
+        db.execute("DELETE FROM swarm WHERE t < ?", (now - SWARM_DAYS * 86400,))
+    db.close()
+
+
+def swarm_history(hash, hours=24, now=None):
+    now = int(now or time.time())
+    db = connect()
+    rows = db.execute("SELECT t, seeds, leech, cseeds, cleech, up, down FROM swarm WHERE hash = ? AND t >= ? ORDER BY t",
+                      (hash, now - hours * 3600)).fetchall()
+    db.close()
+    return [dict(zip(("t", "seeds", "leech", "cseeds", "cleech", "up", "down"), r)) for r in rows]

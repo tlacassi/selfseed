@@ -263,6 +263,11 @@ FR = {
     'Upload speed': 'Vitesse d’envoi',
     'Download speed': 'Vitesse de réception',
     'This address returns a web page, not a Torznab feed. It usually ends with /api or /api/torznab.': 'Cette adresse renvoie une page web, pas un flux Torznab. Elle se termine en général par /api ou /api/torznab.',
+    'Network status changed: {} → {}': 'Statut du réseau : {} → {}',
+    'Leechers in the swarm fell from {} to {}: {}': 'Leechers dans l’essaim : de {} à {} : {}',
+    'Leechers in the swarm': 'Leechers dans l’essaim',
+    'not enough history yet': 'pas encore assez d’historique',
+    'last 24 h': '24 dernières heures',
     'Create the admin account (link valid 24 h):': 'Crée le compte admin (lien valable 24 h) :',
 }
 

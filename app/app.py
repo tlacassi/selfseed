@@ -46,6 +46,7 @@ lock = threading.Lock()
 log = []
 last_error = [""]  # latest background failure, shown in the health checks
 tracker_cache = {}  # hash -> (time, trackers)
+seen = {"network": None, "leech": {}}  # what the last tick saw, to journal the changes
 
 
 def note(msg):
@@ -249,10 +250,27 @@ def service(sid):
     raise ValueError(tr("Unknown service."))
 
 
+def watch(info, torrents):
+    """Snapshots the swarms and writes down what changed: network status, leechers leaving."""
+    stats.record_swarm(torrents)
+    network = info.get("connection_status")
+    if seen["network"] and network != seen["network"]:
+        diag.record("warn" if network != "connected" else "info",
+                    tr("Network status changed: {} → {}").format(seen["network"], network))
+    seen["network"] = network
+    for t in torrents:
+        before, now = seen["leech"].get(t["hash"]), t.get("num_incomplete", -1)
+        if before is not None and now >= 0 and before - now >= 5 and now <= before / 2:
+            diag.record("warn", tr("Leechers in the swarm fell from {} to {}: {}").format(before, now, t["name"]))
+        if now >= 0:
+            seen["leech"][t["hash"]] = now
+
+
 def tick():
     with lock:
         info = qbit("transfer/info")
         stats.record(info["up_info_data"], info["dl_info_data"])
+        watch(info, qbit("torrents/info"))
         cfg = config()
         apply_limits(cfg)
         enforce_quota(cfg)
@@ -415,6 +433,19 @@ def test_services():
     return result
 
 
+def swarm_lines(torrents):
+    out = []
+    for t in torrents:
+        out.append(f"- {t['name']}")
+        hourly = {}
+        for r in stats.swarm_history(t["hash"]):
+            hourly[r["t"] // 3600] = r
+        for hour, r in sorted(hourly.items()):
+            out.append(f"    {datetime.fromtimestamp(hour * 3600).strftime('%d %H:00')}  leechers {r['leech']}  seeders {r['seeds']}  "
+                       f"connected leechers {r['cleech']}  up {r['up']}")
+    return out
+
+
 def report():
     """Everything useful to debug, without keys, addresses or hashes."""
     cfg = config()
@@ -456,6 +487,8 @@ def report():
                     f"sent {totals['all']['up']} B, received {totals['all']['down']} B; "
                     f"today sent {totals['today']['up']} B, received {totals['today']['down']} B"),
         ("Torrents", diag.lines(torrents)),
+        ("Swarm history (last 24 h, one line per hour: leechers and seeders in the swarm, connected leechers, upload B/s)",
+         diag.lines(swarm_lines(qbit("torrents/info")))),
         ("Panel journal (newest first)", diag.lines(
             [f"{e['time']} [{e['level']}] {e['msg']}" + (f" (x{e['n']})" if e["n"] > 1 else "") for e in diag.events[:300]])),
         ("qBittorrent log (newest last)", diag.lines([f"{e['time']} [{e['level']}] {e['msg']}" for e in qbit_log()])),
@@ -569,6 +602,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, cards.load())
             if url == "/api/diag":
                 return self.send(200, {"health": health_checks(), "events": diag.events[:300], "qbit": qbit_log()[::-1]})
+            if url == "/api/swarm":
+                return self.send(200, stats.swarm_history(valid_hash(query.get("hash", [""])[0])))
             if url == "/api/diag/torrents":
                 return self.send(200, torrent_diag())
             if url == "/api/report":

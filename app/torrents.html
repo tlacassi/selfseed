@@ -43,6 +43,29 @@ const ago = ts => {
 };
 const num = n => n < 0 ? '?' : n;
 
+const swarm = {};  // hash -> {time, rows}: the history is kept 1 minute
+async function history(hash) {
+  if (!swarm[hash] || Date.now() - swarm[hash].time > 60000) swarm[hash] = {time: Date.now(), rows: await api('/api/swarm?hash=' + hash)};
+  return swarm[hash].rows;
+}
+
+function trend(id, title, rows, key, color, format) {
+  const box = document.createElement('div');
+  const caption = el('div', title, 'muted');
+  const chart = document.createElement('div');
+  chart.className = 'chart small';
+  chart.id = id;
+  box.append(caption, chart);
+  const at = r => new Date(r.t * 1000).toLocaleTimeString('{{en-GB}}', {hour: '2-digit', minute: '2-digit'});
+  if (rows.length < 2) { caption.textContent = title + ' — {{not enough history yet}}'; chart.hidden = true; return box; }
+  const values = rows.map(r => Math.max(0, r[key]));
+  areaChart(chart, values, color, i => {
+    caption.textContent = title + ' — ' + (i === null ? '{{last 24 h}}' : at(rows[i]) + ' : ' + format(values[i]));
+  });
+  caption.textContent = title + ' — {{last 24 h}}';
+  return box;
+}
+
 function detail(t) {
   const c = checks[t.hash] || {issues: [], trackers: []};
   const box = document.createElement('div');
@@ -61,6 +84,12 @@ function detail(t) {
     facts.append(d);
   }
   box.append(facts);
+  const charts = document.createElement('div');
+  charts.className = 'charts';
+  box.append(charts);
+  history(t.hash).then(rows => charts.replaceChildren(
+    trend('sw1', '{{Leechers in the swarm}}', rows, 'leech', '#8b7cf6', v => v),
+    trend('sw2', '{{Upload speed}}', rows, 'up', '#3ee6a0', speed)), () => {});
   for (const i of c.issues) box.append(el('div', (i.level === 'error' ? '⛔ ' : i.level === 'warn' ? '⚠️ ' : 'ℹ️ ') + i.text, 'issue ' + i.level));
   if (!c.issues.length) box.append(el('div', '✓ {{No problem detected.}}', 'muted'));
   if (c.trackers.length) {
