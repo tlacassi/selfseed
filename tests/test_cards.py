@@ -40,6 +40,15 @@ class Cards(unittest.TestCase):
         found = cards.load()
         self.assertEqual([bool(c.get("error")) for c in found], [True, True, False])
 
+    def test_new_token_keeps_the_address(self):
+        self.write("a.json", json.dumps({"title": "A", "url": "https://x.example", "token": "old", "fields": []}))
+        cards.set_token("a.json", " new-key ")
+        with open(os.path.join(self.folder, "a.json")) as f:
+            self.assertEqual(json.load(f), {"title": "A", "url": "https://x.example", "token": "new-key", "fields": []})
+        for card_id, token in (("../a.json", "k"), ("a.json", "two words"), ("a.json", "")):
+            with self.assertRaises(ValueError):
+                cards.set_token(card_id, token)
+
     def test_https_only(self):
         self.doCleanups()
         with self.assertRaises(ValueError):

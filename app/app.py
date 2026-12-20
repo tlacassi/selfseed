@@ -499,6 +499,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/user/delete":
                 auth.delete_user(name, str(data.get("user", "")))
                 return self.send(200, {"ok": True})
+            if self.path == "/api/card/token":
+                cards.set_token(str(data.get("id", "")), str(data.get("token", "")))
+                return self.send(200, {"ok": True})
             if self.path == "/api/config":
                 with lock:
                     cfg = validate({**config(), **data})

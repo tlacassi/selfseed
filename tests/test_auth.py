@@ -79,10 +79,11 @@ class Auth(unittest.TestCase):
     def test_member_cannot_administer(self):
         self.admin()
         cookie = self.member()
-        for path in ("/api/users", "/api/cleanup"):
+        for path in ("/api/users", "/api/cleanup", "/api/cards"):
             self.assertEqual(self.call(path, Cookie=cookie)[0], 403)
         for path in ("/api/config", "/api/delete", "/api/cleanup", "/api/service", "/api/service/delete",
-                     "/api/invite", "/api/reset", "/api/link/revoke", "/api/user/delete"):
+                     "/api/invite", "/api/reset", "/api/link/revoke", "/api/user/delete",
+                     "/api/card/token"):
             self.assertEqual(self.call(path, {"user": "test"}, Cookie=cookie)[0], 403)
         self.assertEqual(self.call("/api/me", Cookie=cookie)[0], 200)
 

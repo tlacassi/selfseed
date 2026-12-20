@@ -7,6 +7,11 @@ import os
 import re
 
 FR = {
+    'Invalid key.': 'Clé invalide.',
+    'Unknown card.': 'Carte inconnue.',
+    'New API key': 'Nouvelle clé API',
+    'Save key': 'Enregistrer la clé',
+    'Change key': 'Changer la clé',
     'The card address must start with https://': 'L’adresse de la carte doit commencer par https://',
     'The card service is not responding or did not return JSON.': 'Le service de la carte ne répond pas ou n’a pas renvoyé de JSON.',
     'Invalid card file.': 'Fichier de carte invalide.',

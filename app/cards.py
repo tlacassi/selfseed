@@ -75,10 +75,27 @@ def load():
             with open(path, encoding="utf-8") as f:
                 card = json.load(f)
             title = str(card["title"])
-            result.append({"title": title, "fields": show(card)})
+            result.append({"id": os.path.basename(path), "title": title, "fields": show(card)})
         except (KeyError, TypeError, AttributeError):
-            result.append({"title": title, "error": t("Invalid card file."), "fields": []})
+            result.append({"id": os.path.basename(path), "title": title, "error": t("Invalid card file."), "fields": []})
         except (OSError, ValueError) as e:
             message = t("Invalid card file.") if isinstance(e, json.JSONDecodeError) else str(e)
-            result.append({"title": title, "error": message, "fields": []})
+            result.append({"id": os.path.basename(path), "title": title, "error": message, "fields": []})
     return result
+
+
+def set_token(card_id, token):
+    """Replaces the key of one card, from the page. The address cannot be changed this way."""
+    token = token.strip()
+    if not 1 <= len(token) <= 500 or any(c.isspace() for c in token):
+        raise ValueError(t("Invalid key."))
+    for path in glob.glob(os.path.join(CARDS_DIR, "*.json")):
+        if os.path.basename(path) == card_id:
+            with open(path, encoding="utf-8") as f:
+                card = json.load(f)
+            card["token"] = token
+            with open(os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+                json.dump(card, f, ensure_ascii=False, indent=2)
+            os.replace(path + ".tmp", path)
+            return
+    raise ValueError(t("Unknown card."))

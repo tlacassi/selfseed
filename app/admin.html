@@ -147,6 +147,18 @@ async function loadCards() {
     const box = el('section', '', 'card'), grid = el('div', '', 'stats');
     grid.append(...c.fields.map(f => tile(f.label, f)));
     box.append(el('h2', c.title), c.error ? el('div', c.error, 'muted') : grid);
+    const key = document.createElement('input'), line = el('div', '', 'row');
+    key.type = 'password'; key.placeholder = '{{New API key}}'; key.autocomplete = 'off';
+    line.append(key, button('{{Save key}}', async () => {
+      try { await api('/api/card/token', {id: c.id, token: key.value}); loadCards(); }
+      catch (e) { alert(e.message); }
+    }));
+    if (c.error) box.append(line);
+    else {
+      const change = document.createElement('details');
+      change.append(el('summary', '{{Change key}}', 'muted'), line);
+      box.append(change);
+    }
     return box;
   }));
 }

@@ -59,7 +59,7 @@ Put JSON files in `CONFIG_PATH/cards/` to add your own cards to the overview pag
 - `value`: a dotted path in the answer, like `transfer.uploaded.total`. With `"format": "ratio"`, use `a / b`.
 - `format`: `bytes`, `number`, `text` or `ratio`. `"storage": true` also shows the figure on the storage page.
 
-Cards are data, not code, and live outside the repository: `git pull` never touches them.
+An admin can replace a card's key from the page. Cards are data, not code, and live outside the repository: `git pull` never touches them.
 
 ## Updating
 
