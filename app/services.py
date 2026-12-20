@@ -2,6 +2,7 @@
 import hashlib
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -21,6 +22,11 @@ def fetch(url, host):
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             return r.read(10_000_000)
+    except urllib.error.HTTPError as e:
+        body = e.read(10_000)
+        if body.lstrip().startswith((b"<?xml", b"<error")):
+            return body  # Torznab explains itself in XML, e.g. an invalid key
+        raise ValueError(t("{} is not responding ({}).").format(host, e.code)) from None
     except OSError as e:
         raise ValueError(t("{} is not responding ({}).").format(host, getattr(e, "code", "network"))) from None
 
@@ -109,6 +115,13 @@ def find(service, force=False):
     items = list(found.values())
     cache[tag] = (time.time(), items)
     return items
+
+
+def check(service):
+    """One small search, to know whether the key is still accepted."""
+    joiner = "&" if "?" in service["url"] else "?"
+    query = urllib.parse.urlencode({"t": "search", "limit": 1, "apikey": service["key"]})
+    parse_items(fetch(service["url"] + joiner + query, host_of(service)))
 
 
 def score(i):

@@ -11,6 +11,7 @@ Your own seedbox, at home. A clean dark web panel on top of qBittorrent, in a si
 - **Statistics**: last hour, today, since the start.
 - **Search** any Torznab service, sorted by popularity or expected ratio. Adding stays manual.
 - **Custom cards**: show figures from any JSON API, such as your account on a service.
+- **Diagnostics**: per-torrent details (seeders, leechers, trackers) with a warning icon explaining what is wrong, health checks, journals, and a one-click report to share when debugging.
 - **Accounts**: admins and members, invitations by single-use link, password reset links.
 - **Languages**: English (default) and French.
 
@@ -60,6 +61,12 @@ Put JSON files in `CONFIG_PATH/cards/` to add your own cards to the overview pag
 - `format`: `bytes`, `number`, `text` or `ratio`. `"storage": true` also shows the figure on the storage page.
 
 An admin can replace a card's key from the page. Cards are data, not code, and live outside the repository: `git pull` never touches them.
+
+## Diagnostics
+
+- **Torrents page**: click a torrent for its swarm (seeders and leechers, connected and total), speeds, availability and trackers. A ⛔ / ⚠️ icon appears when something is wrong: a tracker refusing the torrent, nobody downloading it, a crowded swarm, leechers that cannot reach you, a stuck download.
+- **Advanced page** (admins): health checks, a button that tests every service key and card, the problems of all torrents, and the panel and qBittorrent journals with filters.
+- **Report**: "Download the report" gives a text (or JSON) file with the system, settings, every torrent with its trackers and problems, and both journals. API keys, tracker addresses, IPs and torrent hashes are removed, so it is safe to attach to a bug report.
 
 ## Updating
 

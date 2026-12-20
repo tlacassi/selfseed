@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" href="/favicon.svg">
 <title>SelfSeed — Torrents</title>
-<nav><b>SelfSeed</b><a href="/">Admin</a><a href="/torrents" class="on">Torrents</a><a href="/storage">{{Storage}}</a><a href="/account">{{Accounts}}</a><button id="logout">{{Sign out}}</button></nav>
+<nav><b>SelfSeed</b><a href="/">Admin</a><a href="/torrents" class="on">Torrents</a><a href="/storage">{{Storage}}</a><a href="/advanced" class="admin-only">{{Advanced}}</a><a href="/account">{{Accounts}}</a><button id="logout">{{Sign out}}</button></nav>
 <main>
 <h1>Torrents</h1>
 <div class="muted" id="sub"></div>
@@ -26,7 +26,8 @@
 
 </section>
 <section class="card"><h2>{{My torrents}}</h2>
-<table><thead><tr><th>{{Name}}</th><th>{{Size}}</th><th>{{Status}}</th><th>Ratio</th><th>{{Uploaded}}</th><th></th></tr></thead>
+<div class="muted">{{Click a torrent for its details. S = seeders, L = leechers (connected / in the swarm).}}</div>
+<table><thead><tr><th>{{Name}}</th><th>{{Size}}</th><th>{{Status}}</th><th>{{Peers}}</th><th>Ratio</th><th>{{Uploaded}}</th><th></th><th></th></tr></thead>
 <tbody id="list"></tbody></table>
 
 </section>
@@ -35,13 +36,51 @@
 <script>
 let sort = localStorage.sort || 'best';
 
+let opened = localStorage.openTorrent || '', checks = {};
+const ago = ts => {
+  const m = Math.max(0, Math.round((Date.now() / 1000 - ts) / 60));
+  return ts <= 0 ? '{{never}}' : m < 90 ? m + ' min' : m < 2880 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' {{days}}';
+};
+const num = n => n < 0 ? '?' : n;
+
+function detail(t) {
+  const c = checks[t.hash] || {issues: [], trackers: []};
+  const box = document.createElement('div');
+  box.className = 'detail';
+  const facts = document.createElement('div');
+  facts.className = 'stats';
+  for (const [label, value] of [
+    ['{{Seeders}}', num(t.num_seeds) + ' {{connected}} / ' + num(t.num_complete) + ' {{in the swarm}}'],
+    ['{{Leechers}}', num(t.num_leechs) + ' {{connected}} / ' + num(t.num_incomplete) + ' {{in the swarm}}'],
+    ['{{Upload}}', speed(t.upspeed)], ['{{Download}}', speed(t.dlspeed)],
+    ['{{Sent}}', size(t.uploaded)], ['{{Received}}', size(t.downloaded)],
+    ['{{Availability}}', t.availability < 0 ? '–' : t.availability.toFixed(2)],
+    ['{{Last activity}}', ago(t.last_activity)], ['{{Seeding for}}', ago(Date.now() / 1000 - t.seeding_time)]]) {
+    const d = el('div', label, 'stat');
+    d.append(el('b', value));
+    facts.append(d);
+  }
+  box.append(facts);
+  for (const i of c.issues) box.append(el('div', (i.level === 'error' ? '⛔ ' : i.level === 'warn' ? '⚠️ ' : 'ℹ️ ') + i.text, 'issue ' + i.level));
+  if (!c.issues.length) box.append(el('div', '✓ {{No problem detected.}}', 'muted'));
+  if (c.trackers.length) {
+    const table = document.createElement('table');
+    table.append(row(el('b', '{{Tracker}}'), el('b', '{{Status}}'), el('b', 'Seeds'), el('b', '{{Peers}}'), el('b', '{{Message}}')));
+    for (const k of c.trackers) table.append(row(k.host, k.state, num(k.seeds), num(k.peers), k.msg || ''));
+    box.append(table);
+  }
+  return box;
+}
+
 async function refresh() {
   let s;
   try { s = await api('/api/status'); } catch (e) { $('sub').textContent = e.message; return; }
+  try { checks = Object.fromEntries((await api('/api/diag/torrents')).map(d => [d.hash, d])); } catch (e) { checks = {}; }
   const free = Math.max(0, Math.min(s.config.max_gb - s.now.used_gb, s.now.avail_gb));
   $('sub').textContent = '{{Quota left:}} ' + size(free * 1e9) + ' · {{free on disk:}} ' + size(s.now.avail_gb * 1e9) +
     ' · {{upload}} ' + speed(s.now.up_speed);
-  $('list').replaceChildren(...s.torrents.map(t => {
+  const rows = [];
+  for (const t of s.torrents) {
     const state = (t.tags || '').includes('quota') ? '{{waiting for space}}'
       : t.progress < 1 ? Math.floor(t.progress * 100) + ' %'
       : t.upspeed > 0 ? speed(t.upspeed) : 'seed';
@@ -51,8 +90,24 @@ async function refresh() {
     });
     remove.title = '{{Delete the torrent and its files}}';
     remove.className = 'admin-only';
-    return row(t.name, size(t.size), state, t.ratio.toFixed(2), size(t.uploaded), remove);
-  }));
+    const worst = (checks[t.hash] || {issues: []}).issues[0];
+    const flag = el('span', !worst ? '' : worst.level === 'error' ? '⛔' : worst.level === 'warn' ? '⚠️' : 'ℹ️', 'flag');
+    if (worst) flag.title = worst.text;
+    const name = el('a', t.name, 'tname');
+    name.href = '#';
+    name.onclick = e => { e.preventDefault(); opened = localStorage.openTorrent = opened === t.hash ? '' : t.hash; refresh(); };
+    rows.push(row(name, size(t.size), state, 'S ' + num(t.num_seeds) + '/' + num(t.num_complete) + ' · L ' + num(t.num_leechs) + '/' + num(t.num_incomplete),
+      t.ratio.toFixed(2), size(t.uploaded), flag, remove));
+    if (opened === t.hash) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 8;
+      td.append(detail(t));
+      tr.append(td);
+      rows.push(tr);
+    }
+  }
+  $('list').replaceChildren(...rows);
 }
 
 async function finds(force) {

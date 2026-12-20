@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="{{en}}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/favicon.svg">
+<title>SelfSeed — {{Advanced}}</title>
+<nav><b>SelfSeed</b><a href="/">Admin</a><a href="/torrents">Torrents</a><a href="/storage">{{Storage}}</a><a href="/advanced" class="admin-only on">{{Advanced}}</a><a href="/account">{{Accounts}}</a><button id="logout">{{Sign out}}</button></nav>
+<main>
+<h1>{{Advanced}}</h1>
+<div class="muted">{{Diagnostics to find out why something does not work. Keys, addresses and hashes are hidden in everything shown or exported here.}}</div>
+
+<section class="card"><h2>{{Health}}</h2>
+<div id="health" class="muted">{{Loading…}}</div>
+<div class="row"><button type="button" id="test">{{Test my services and cards}}</button><span class="muted" id="testmsg"></span></div>
+<div id="tests"></div>
+</section>
+
+<section class="card"><h2>{{Problems per torrent}}</h2>
+<div id="torrents" class="muted">{{Loading…}}</div>
+</section>
+
+<section class="card"><h2>{{Export}}</h2>
+<div class="muted">{{A report with the system, the settings, every torrent with its trackers and problems, and both journals. Safe to share.}}</div>
+<div class="row"><a class="btn" href="/api/report">{{Download the report (text)}}</a><a class="btn" href="/api/report?format=json">{{Download as JSON}}</a></div>
+</section>
+
+<section class="card"><h2>{{Panel journal}}</h2>
+<div class="row"><select id="level"><option value="">{{Everything}}</option><option value="warning">{{Warnings and errors}}</option><option value="error">{{Errors only}}</option></select>
+<input id="find" placeholder="{{Filter…}}"></div>
+<div class="log" id="events"></div>
+</section>
+
+<section class="card"><h2>{{qBittorrent journal}}</h2>
+<div class="log" id="qbit"></div>
+</section>
+</main>
+<script src="/common.js"></script>
+<script>
+const MARK = {ok: '✅', info: 'ℹ️', warn: '⚠️', error: '⛔', warning: '⚠️'};
+let data = {events: [], qbit: []};
+
+function lines(box, list) {
+  const level = $('level').value, text = $('find').value.toLowerCase();
+  const keep = list.filter(e => (!level || (level === 'error' ? e.level === 'error' : e.level !== 'info'))
+    && (!text || e.msg.toLowerCase().includes(text)));
+  box.replaceChildren(...keep.map(e => el('div', e.time + '  ' + (MARK[e.level] || '') + ' ' + e.msg + (e.n > 1 ? '  ×' + e.n : ''), 'line ' + e.level)));
+  if (!keep.length) box.textContent = '{{Nothing to show.}}';
+}
+
+function draw() { lines($('events'), data.events); lines($('qbit'), data.qbit); }
+
+async function load() {
+  try { data = await api('/api/diag'); } catch (e) { $('health').textContent = e.message; return; }
+  $('health').replaceChildren(...data.health.map(c => {
+    const d = el('div', MARK[c.level] + ' ' + c.title + (c.detail ? ' — ' + c.detail : ''), 'issue ' + c.level);
+    return d;
+  }));
+  draw();
+  try {
+    const [list, status] = await Promise.all([api('/api/diag/torrents'), api('/api/status')]);
+    const names = Object.fromEntries(status.torrents.map(t => [t.hash, t.name]));
+    const out = [];
+    for (const t of list) {
+      for (const i of t.issues) out.push(el('div', MARK[i.level] + ' ' + names[t.hash] + ' — ' + i.text, 'issue ' + i.level));
+    }
+    $('torrents').replaceChildren(...(out.length ? out : [el('div', '✅ {{No problem detected.}}')]));
+    $('torrents').className = '';
+  } catch (e) { $('torrents').textContent = e.message; }
+}
+
+$('test').onclick = async () => {
+  $('test').disabled = true;
+  $('testmsg').textContent = '{{Testing…}}';
+  try {
+    const r = await api('/api/diag/test', {});
+    $('tests').replaceChildren(...r.map(x => el('div', (x.ok ? '✅ ' : '⛔ ') + x.name + (x.msg ? ' — ' + x.msg : ''), 'issue ' + (x.ok ? 'ok' : 'error'))));
+    $('testmsg').textContent = '';
+  } catch (e) { $('testmsg').textContent = e.message; }
+  $('test').disabled = false;
+  load();
+};
+$('level').onchange = $('find').oninput = draw;
+load();
+setInterval(load, 15000);
+</script>
+</html>

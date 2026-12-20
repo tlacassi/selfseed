@@ -64,3 +64,15 @@ nav b { display: flex; align-items: center; gap: 9px; color: var(--text) }
 nav svg.logo { display: block; width: 24px; height: 24px; stroke: var(--accent); stroke-width: 2.8 }
 nav svg.logo .leaf { fill: var(--accent); stroke: none }
 .member .admin-only { display: none !important }
+
+/* diagnostics */
+.btn { display: inline-block; color: #141415; background: var(--accent); border-radius: 20px; padding: 7px 16px; font-weight: 600; text-decoration: none }
+.issue { padding: 5px 0; font-size: 13px } .issue.error { color: #ff7b72 } .issue.warn { color: #f2c46d }
+.log { max-height: 340px; overflow: auto; font: 12px/1.7 ui-monospace, Menlo, monospace; color: var(--muted); white-space: pre-wrap; word-break: break-word }
+.line.error { color: #ff7b72 } .line.warning { color: #f2c46d }
+.detail { padding: 6px 0 10px; text-align: left } .detail table { margin-top: 10px }
+td[colspan] { text-align: left; padding-right: 0 }
+.tname { color: var(--text); text-decoration: none } .tname:hover { color: var(--accent) }
+.flag { cursor: help }
+.detail .stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 8px }
+.detail .stat { padding: 10px 12px } .detail .stat b { font-size: 15px; letter-spacing: 0 }

@@ -7,6 +7,7 @@ import glob
 import json
 import os
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -33,6 +34,12 @@ def fetch(url, token):
     try:
         with urllib.request.build_opener(NoRedirect).open(urllib.request.Request(url, headers=headers), timeout=15) as r:
             return json.loads(r.read(1_000_000))
+    except urllib.error.HTTPError as e:
+        try:
+            why = str(json.loads(e.read(4000)).get("message", ""))[:120]
+        except (OSError, ValueError, AttributeError):
+            why = ""
+        raise ValueError(t("The card service answered HTTP {}: {}").format(e.code, why).rstrip(": ")) from None
     except (OSError, ValueError):
         raise ValueError(t("The card service is not responding or did not return JSON.")) from None
 

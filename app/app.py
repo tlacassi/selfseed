@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import platform
 import secrets
 import sys
 import threading
@@ -14,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import auth
 import cards
+import diag
 import i18n
 import services
 import stats
@@ -42,12 +44,15 @@ DEFAULTS = {
 
 lock = threading.Lock()
 log = []
+last_error = [""]  # latest background failure, shown in the health checks
+tracker_cache = {}  # hash -> (time, trackers)
 
 
 def note(msg):
     log.insert(0, {"t": datetime.now().strftime("%d/%m %H:%M"), "msg": msg})
     del log[50:]
     print(msg, flush=True)
+    diag.record("info", msg)
 
 
 def load(name, default):
@@ -262,7 +267,11 @@ def loop():
                 port_set = True
             tick()
         except Exception as e:  # qBittorrent may be restarting: try again
+            last_error[0] = f"{type(e).__name__}: {e}"
             print("tick:", e, flush=True)
+            diag.record("error", "Background task: " + last_error[0])
+        else:
+            last_error[0] = ""
         time.sleep(30)
 
 
@@ -326,11 +335,132 @@ def status():
                 "used_gb": sum(t.get("completed", 0) for t in torrents) / GB,
                 "disk_gb": disk_gb(), "avail_gb": avail_gb()},
         "torrents": [{k: t.get(k) for k in
-                      ("hash", "name", "size", "progress", "ratio", "uploaded",
-                       "upspeed", "seeding_time", "state", "tags")}
+                      ("hash", "name", "size", "progress", "ratio", "uploaded", "downloaded",
+                       "upspeed", "dlspeed", "seeding_time", "state", "tags", "num_seeds",
+                       "num_complete", "num_leechs", "num_incomplete", "availability",
+                       "time_active", "last_activity", "added_on", "eta")}
                      for t in sorted(torrents, key=lambda t: -t["added_on"])],
         "log": log,
     }
+
+
+# --- Diagnostics ---------------------------------------------------------
+
+def trackers_of(h):
+    """Trackers of one torrent as qBittorrent sees them, kept 30 s to spare the API."""
+    if h in tracker_cache and time.time() - tracker_cache[h][0] < 30:
+        return tracker_cache[h][1]
+    found = []
+    for k in qbit("torrents/trackers?hash=" + h):
+        if str(k.get("url", ""))[:4] not in ("http", "udp:"):
+            continue  # DHT, PeX and LSD pseudo-trackers
+        found.append({"url": k["url"], "host": urllib.parse.urlparse(k["url"]).hostname or "?",
+                      "status": k.get("status"), "msg": k.get("msg", ""),
+                      "seeds": k.get("num_seeds", -1), "peers": k.get("num_peers", -1),
+                      "leechers": k.get("num_leeches", -1)})
+    tracker_cache[h] = (time.time(), found)
+    return found
+
+
+def torrent_diag():
+    out = []
+    for tor in sorted(qbit("torrents/info"), key=lambda x: -x["added_on"]):
+        trackers = trackers_of(tor["hash"])
+        out.append({
+            "hash": tor["hash"],
+            "issues": diag.torrent_issues(tor, trackers),
+            "trackers": [{"host": k["host"], "status": k["status"],
+                          "state": diag.TRACKER_STATES.get(k["status"], tr("unknown")),
+                          "msg": diag.redact(k["msg"])[:160], "seeds": k["seeds"],
+                          "peers": k["peers"], "leechers": k["leechers"]} for k in trackers]})
+    return out
+
+
+def qbit_log():
+    try:
+        rows = qbit("log/main?last_known_id=-1")[-150:]
+    except (OSError, ValueError):
+        return []
+    kinds = {1: "info", 2: "info", 4: "warning", 8: "error"}
+    return [{"time": datetime.fromtimestamp(r["timestamp"] / 1000).strftime("%Y-%m-%d %H:%M:%S"),
+             "level": kinds.get(r["type"], "info"), "msg": diag.redact(r["message"])} for r in rows]
+
+
+def health_checks():
+    try:
+        version = qbit("app/version")
+        info = qbit("transfer/info")
+        prefs = qbit("app/preferences")
+    except (OSError, ValueError):
+        return diag.health(None, {}, {}, 0, BT_PORT, 0, [], last_error[0])
+    return diag.health(version, info, prefs, avail_gb(), prefs.get("listen_port"),
+                       info.get("up_rate_limit", 0), cards.load(), last_error[0])
+
+
+def test_services():
+    """Asks every service and card for a fresh answer, and keeps the result in the journal."""
+    result = []
+    for s in service_list():
+        try:
+            services.check(s)
+            result.append({"name": s["name"], "ok": True, "msg": ""})
+            diag.record("info", f"Test of {s['name']}: key accepted")
+        except ValueError as e:
+            result.append({"name": s["name"], "ok": False, "msg": str(e)})
+            diag.record("error", f"Test of {s['name']}: {e}")
+    cards.cache.clear()
+    for c in cards.load():
+        result.append({"name": c["title"], "ok": not c.get("error"), "msg": c.get("error", "")})
+        diag.record("error" if c.get("error") else "info", f"Test of card {c['title']}: {c.get('error') or 'ok'}")
+    return result
+
+
+def report():
+    """Everything useful to debug, without keys, addresses or hashes."""
+    cfg = config()
+    info = qbit("transfer/info")
+    prefs = qbit("app/preferences")
+    diags = {d["hash"]: d for d in torrent_diag()}
+    flags = ("listen_port", "upnp", "dht", "pex", "lsd", "max_connec", "max_connec_per_torrent",
+             "max_uploads", "max_uploads_per_torrent", "max_active_uploads", "max_active_torrents",
+             "queueing_enabled", "encryption", "anonymous_mode")
+    torrents = []
+    for tor in sorted(qbit("torrents/info"), key=lambda x: -x["added_on"]):
+        d = diags.get(tor["hash"], {"issues": [], "trackers": []})
+        torrents.append("\n".join([
+            f"- {tor['name']}",
+            f"    state={tor['state']} size={tor['size']} progress={tor['progress']:.3f} ratio={tor['ratio']:.2f} "
+            f"uploaded={tor['uploaded']} downloaded={tor['downloaded']}",
+            f"    swarm: seeders {tor['num_complete']} (connected {tor['num_seeds']}), "
+            f"leechers {tor['num_incomplete']} (connected {tor['num_leechs']}), availability {tor['availability']:.2f}",
+            f"    speed: up {tor['upspeed']} B/s, down {tor['dlspeed']} B/s, seeding {tor.get('seeding_time', 0) // 3600} h, "
+            f"added {datetime.fromtimestamp(tor['added_on']).strftime('%Y-%m-%d %H:%M')}"] + [
+            f"    tracker {k['host']}: {k['state']} seeds={k['seeds']} peers={k['peers']} leechers={k['leechers']} {k['msg']}"
+            for k in d["trackers"]] + [f"    ! [{i['level']}] {i['text']}" for i in d["issues"]]))
+    totals = stats.summary()
+    sections = [
+        ("System", "\n".join([
+            f"python {platform.python_version()} on {platform.platform()}",
+            f"qBittorrent {qbit('app/version')}",
+            f"language={os.environ.get('UI_LANG', 'en')} tz={os.environ.get('TZ', '')} bt_port={BT_PORT} "
+            f"public_url_set={bool(PUBLIC_URL)} trusted_ip_header_set={bool(os.environ.get('TRUSTED_IP_HEADER'))}",
+            f"disk: {avail_gb():.1f} GB free of {disk_gb():.1f} GB, torrents use {sum(x.get('completed', 0) for x in qbit('torrents/info')) / GB:.1f} GB"])),
+        ("Health checks", diag.lines([f"[{c['level']}] {c['title']} {c['detail']}".strip() for c in health_checks()])),
+        ("Settings", json.dumps(cfg, indent=1)),
+        ("qBittorrent preferences", json.dumps({k: prefs.get(k) for k in flags}, indent=1)),
+        ("Network", json.dumps({k: info.get(k) for k in ("connection_status", "dht_nodes", "up_info_speed",
+                                                         "dl_info_speed", "up_rate_limit", "dl_rate_limit")})),
+        ("Services (keys are never included)", diag.lines(
+            [f"{s['name']}: {diag.redact(s['url'])}, key set: {bool(s.get('key'))}" for s in service_list()])),
+        ("Traffic", f"since {datetime.fromtimestamp(totals['since']).strftime('%Y-%m-%d %H:%M')}: "
+                    f"sent {totals['all']['up']} B, received {totals['all']['down']} B; "
+                    f"today sent {totals['today']['up']} B, received {totals['today']['down']} B"),
+        ("Torrents", diag.lines(torrents)),
+        ("Panel journal (newest first)", diag.lines(
+            [f"{e['time']} [{e['level']}] {e['msg']}" + (f" (x{e['n']})" if e["n"] > 1 else "") for e in diag.events[:300]])),
+        ("qBittorrent log (newest last)", diag.lines([f"{e['time']} [{e['level']}] {e['msg']}" for e in qbit_log()])),
+    ]
+    return {"generated": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "sections": sections}
 
 
 def valid_hash(value):
@@ -345,7 +475,7 @@ HTML = "text/html; charset=utf-8"
 MEMBER_GET = {"/api/me", "/api/status", "/api/stats", "/api/services", "/api/finds", "/api/files"}
 MEMBER_POST = {"/api/add", "/api/pick", "/api/password", "/api/logout"}
 PAGES = {"/": ("admin.html", HTML), "/account": ("account.html", HTML), "/torrents": ("torrents.html", HTML),
-         "/storage": ("storage.html", HTML),
+         "/storage": ("storage.html", HTML), "/advanced": ("advanced.html", HTML),
          "/style.css": ("style.css", "text/css; charset=utf-8"),
          "/common.js": ("common.js", "text/javascript; charset=utf-8")}
 
@@ -356,7 +486,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def send(self, code, body, ctype="application/json", cookie=None):
+    def send(self, code, body, ctype="application/json", cookie=None, filename=None):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -365,6 +495,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         if cookie is not None:
             value, age = cookie
             secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
@@ -435,6 +567,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, [services.public(s) for s in service_list()])
             if url == "/api/cards":
                 return self.send(200, cards.load())
+            if url == "/api/diag":
+                return self.send(200, {"health": health_checks(), "events": diag.events[:300], "qbit": qbit_log()[::-1]})
+            if url == "/api/diag/torrents":
+                return self.send(200, torrent_diag())
+            if url == "/api/report":
+                data = report()
+                stamp = datetime.now().strftime("%Y%m%d-%H%M")
+                diag.record("info", "Report exported")
+                if query.get("format", [""])[0] == "json":
+                    return self.send(200, json.dumps(dict(data, sections=dict(data["sections"])), indent=1).encode(),
+                                     "application/json", filename=f"selfseed-report-{stamp}.json")
+                return self.send(200, diag.render(data).encode(), "text/plain; charset=utf-8",
+                                 filename=f"selfseed-report-{stamp}.txt")
             if url == "/api/cleanup":
                 cfg = config()
                 return self.send(200, [{"hash": t["hash"], "name": t["name"], "size": t["size"],
@@ -499,6 +644,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/user/delete":
                 auth.delete_user(name, str(data.get("user", "")))
                 return self.send(200, {"ok": True})
+            if self.path == "/api/diag/test":
+                return self.send(200, test_services())
             if self.path == "/api/card/token":
                 cards.set_token(str(data.get("id", "")), str(data.get("token", "")))
                 return self.send(200, {"ok": True})
@@ -562,5 +709,7 @@ if __name__ == "__main__":
     else:
         if not auth.has_account():
             print(tr("Create the admin account (link valid 24 h):"), setup_link(auth.new_link()), flush=True)
+        diag.load_events()
+        diag.record("info", "SelfSeed started")
         threading.Thread(target=loop, daemon=True).start()
         ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

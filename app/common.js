@@ -49,6 +49,7 @@ const ICONS = {
   '/': 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   '/torrents': 'M12 4v11M7 10l5 5 5-5M5 20h14',
   '/storage': 'M4 6c0-3 16-3 16 0s-16 3-16 0zM4 6v12c0 3 16 3 16 0V6M4 12c0 3 16 3 16 0',
+  '/advanced': 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',
   '/account': 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.5-6 8-6s8 2 8 6'
 };
 const NS = 'http://www.w3.org/2000/svg';
