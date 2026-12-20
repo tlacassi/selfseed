@@ -352,6 +352,9 @@ FR = {
     'trackers switched ✓': 'trackers changés ✓',
     'Put the previous tracker addresses back?': 'Remettre les anciennes adresses de tracker ?',
     'trackers restored ✓': 'trackers restaurés ✓',
+    'Seeders: at least': 'Seeders : au moins',
+    '0 = no limit': '0 = sans limite',
+    'Seeders: the maximum cannot be below the minimum.': 'Seeders : le maximum ne peut pas être sous le minimum.',
     'Create the admin account (link valid 24 h):': 'Crée le compte admin (lien valable 24 h) :',
 }
 

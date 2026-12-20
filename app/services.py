@@ -225,7 +225,8 @@ def page(service, offset):
 
 
 GB = 1000**3
-RULES = {"min_leechers": 2, "max_size_gb": 15.0, "min_expected": 1.5, "freeleech_all": False}
+RULES = {"min_seeders": 1, "max_seeders": 0, "min_leechers": 2, "max_size_gb": 15.0, "min_expected": 1.5,
+         "freeleech_all": False}  # max_seeders 0 = no limit
 
 
 def estimate(i, rules=RULES, now=None):
@@ -262,7 +263,9 @@ def estimate(i, rules=RULES, now=None):
 
 def worth_it(i, est, rules, room):
     """Filters: someone to download from, enough demand, a sensible size, a good expected ratio."""
-    return (i["seeders"] >= 1 and i["leechers"] >= rules["min_leechers"]
+    top = rules.get("max_seeders", 0)
+    return (i["seeders"] >= max(1, rules.get("min_seeders", 1)) and (not top or i["seeders"] <= top)
+            and i["leechers"] >= rules["min_leechers"]
             and 300_000_000 <= i["size"] <= min(rules["max_size_gb"] * GB, room)
             and (est["expected"] is None or est["expected"] >= rules["min_expected"]))
 

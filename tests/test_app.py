@@ -86,6 +86,13 @@ class Rules(unittest.TestCase):
                     tor("young", [0, 0, 0, 0, 0], seeded_days=1)]
         self.assertEqual([t["hash"] for t in app.dead(torrents, cfg, now)], ["dead"])
 
+    def test_seeder_limits_are_checked(self):
+        with self.assertRaises(ValueError):
+            app.validate({**app.DEFAULTS, "min_seeders": 5, "max_seeders": 3})
+        ok = app.validate({**app.DEFAULTS, "min_seeders": 2, "max_seeders": 8})
+        self.assertEqual((ok["min_seeders"], ok["max_seeders"]), (2, 8))
+        self.assertEqual(app.validate({**app.DEFAULTS, "max_seeders": 0})["max_seeders"], 0)
+
     def test_scan_interval_has_a_floor(self):
         with self.assertRaises(ValueError):
             app.validate({**app.DEFAULTS, "suggest_minutes": 2})

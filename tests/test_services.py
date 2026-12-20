@@ -61,6 +61,18 @@ class Services(unittest.TestCase):
         self.assertNotIn("url", ranked[0])
         self.assertNotIn("infohash", ranked[0])
 
+    def test_seeder_limits(self):
+        now = 1_800_000_000
+        def t(title, seeders):
+            return {"title": title, "seeders": seeders, "leechers": 40, "size": 2e9, "freeleech": 1.0,
+                    "bonus": 1.0, "pub": now - 3600, "url": "u"}
+        items = [t("none", 0), t("one", 1), t("few", 4), t("many", 30)]
+        names = lambda rules: sorted(i["title"] for i in services.rank(items, "best", 10e9, rules, now))
+        self.assertEqual(names({}), ["few", "many", "one"])                         # default: at least 1
+        self.assertEqual(names({"max_seeders": 5}), ["few", "one"])                 # crowded swarms out
+        self.assertEqual(names({"min_seeders": 3, "max_seeders": 10}), ["few"])
+        self.assertEqual(names({"min_seeders": 0}), ["few", "many", "one"])         # never below one
+
     def test_dates_and_hashes_are_read(self):
         body = feed('<item><title>x</title><pubDate>Sun, 20 Dec 2026 21:49:20 +0000</pubDate>'
                     '<enclosure url="https://services.org/dl/x"/><torznab:attr name="infohash" value="ABC"/></item>')

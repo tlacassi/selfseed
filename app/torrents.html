@@ -23,6 +23,7 @@
 <form id="sugform">
   <div class="row">{{Scan every}} <input type="number" id="suggest_minutes" min="0" step="any"> min <span class="muted">{{0 = off, 10 minimum}}</span></div>
   <div class="row">{{Daily budget}} <input type="number" id="budget_gb_day" min="0" step="any"> {{GB}} <span class="muted">{{what suggestions may cost per day, counted as downloaded}}</span></div>
+  <div class="row">{{Seeders: at least}} <input type="number" id="min_seeders" min="1" step="1"> · {{at most}} <input type="number" id="max_seeders" min="0" step="1"> <span class="muted">{{0 = no limit}}</span></div>
   <div class="row">{{At least}} <input type="number" id="min_leechers" min="0" step="1"> leechers · {{at most}} <input type="number" id="max_size_gb" min="0" step="any"> {{GB}}</div>
   <div class="row">{{Expected ratio on the torrent at least}} <input type="number" id="min_expected" min="0" step="any"></div>
   <div class="floor">
@@ -258,7 +259,7 @@ function showFloor(account) {
 let accountRatio = null;
 $('ratio_floor').oninput = () => showFloor(accountRatio);
 $('floorrec').onclick = () => { $('ratio_floor').value = FLOOR_REC; showFloor(accountRatio); };
-const SUGKEYS = ['suggest_minutes', 'budget_gb_day', 'min_leechers', 'max_size_gb', 'min_expected', 'ratio_floor', 'dead_days'];
+const SUGKEYS = ['suggest_minutes', 'budget_gb_day', 'min_seeders', 'max_seeders', 'min_leechers', 'max_size_gb', 'min_expected', 'ratio_floor', 'dead_days'];
 $('sugsave').onclick = async () => {
   const c = {freeleech_all: $('freeleech_all').checked};
   for (const k of SUGKEYS) c[k] = Number($(k).value);

@@ -47,6 +47,8 @@ DEFAULTS = {
     # Suggestions
     "suggest_minutes": 30.0,  # scan interval, 0 = off
     "budget_gb_day": 20.0,    # what suggestions may cost per day, counted as downloaded
+    "min_seeders": 1.0,       # a torrent nobody seeds cannot be finished
+    "max_seeders": 0.0,       # 0 = no limit; a low maximum keeps you out of crowded swarms
     "min_leechers": 2.0,
     "max_size_gb": 15.0,
     "min_expected": 1.5,      # expected ratio on the torrent itself
@@ -362,12 +364,16 @@ def validate(raw):
            "dead_days": num(raw["dead_days"], tr("days without leechers")),
            "suggest_minutes": num(raw["suggest_minutes"], tr("scan interval")),
            "budget_gb_day": num(raw["budget_gb_day"], tr("daily budget")),
+           "min_seeders": num(raw["min_seeders"], "seeders"),
+           "max_seeders": num(raw["max_seeders"], "seeders"),
            "min_leechers": num(raw["min_leechers"], "leechers"),
            "max_size_gb": num(raw["max_size_gb"], tr("maximum size")),
            "min_expected": num(raw["min_expected"], tr("expected ratio")),
            "ratio_floor": num(raw["ratio_floor"], tr("ratio floor")),
            "freeleech_all": bool(raw["freeleech_all"]),
            "slots": slots}
+    if cfg["max_seeders"] and cfg["max_seeders"] < max(1, cfg["min_seeders"]):
+        raise ValueError(tr("Seeders: the maximum cannot be below the minimum."))
     if 0 < cfg["suggest_minutes"] < 10:
         raise ValueError(tr("Scan at most every 10 minutes, to spare the service."))
     disk = disk_gb()
