@@ -29,15 +29,30 @@ class Suggestions(unittest.TestCase):
         return [i["title"] for i in suggest.best(RULES, set(owned), set(), set(hidden), budget, room, guard, NOW)]
 
     def test_new_and_older_pages_end_up_in_the_list(self):
-        self.pages = {"new": [item("new")], 1000: [item("older", seeders=1, leechers=5)], 1100: []}
+        first = services.PAGES * 100
+        self.pages = {"new": [item("new")], first: [item("older", seeders=1, leechers=5)], first + 100: []}
         self.scan()
         self.assertEqual(sorted(self.best()), ["new", "older"])
         self.assertEqual(suggest.cursor["svc"], services.PAGES)  # the end was reached: start again
 
     def test_the_deep_cursor_moves_back_in_time(self):
-        self.pages = {o: [item(f"p{o}")] * 100 for o in range(1000, 2000, 100)}
+        self.pages = {o: [item(f"p{o}")] * 100 for o in range(0, 10000, 100)}
         self.scan()
         self.assertEqual(suggest.cursor["svc"], services.PAGES + suggest.DEEP_PAGES)
+        self.scan()
+        self.assertEqual(suggest.cursor["svc"], services.PAGES + 2 * suggest.DEEP_PAGES)
+
+    def test_pages_read_before_a_refusal_are_kept(self):
+        first = services.PAGES * 100
+        def page(s, offset):
+            if offset > first:
+                raise ValueError("slow down")
+            return [item("deep")] * 100
+        services.page = page
+        self.pages = {"new": [item("new")]}
+        self.assertEqual(len(self.scan()), 1)
+        self.assertEqual(sorted(self.best()), ["deep", "new"])
+        self.assertEqual(suggest.cursor["svc"], services.PAGES + 1)  # the next scan goes on from there
 
     def test_already_owned_hidden_over_budget_and_guard(self):
         self.pages = {"new": [item("mine", infohash="aa"), item("hidden"), item("big", size=12e9),

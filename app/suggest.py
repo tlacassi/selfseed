@@ -9,7 +9,7 @@ import time
 
 import services
 
-DEEP_PAGES = 5      # older pages read per scan
+DEEP_PAGES = 2      # older pages read per scan: with the newest ones, 5 requests at most
 MAX_DEPTH = 500     # pages back (about 50 000 results) before starting again from the newest
 KEEP_HOURS = 72     # a torrent not seen again for this long leaves the catalogue
 SHOWN = 30
@@ -31,20 +31,20 @@ def scan(service_list, now=None):
     state["running"] = True
     try:
         for s in service_list:
+            found = []
             try:
-                found = list(services.find(s, force=True))
-                page = cursor.get(s["id"], services.PAGES)
+                found += services.find(s)  # shared with the Search box, reused for 15 minutes
                 for _ in range(DEEP_PAGES):
+                    page = cursor.get(s["id"], services.PAGES)
                     got = services.page(s, page * 100)
                     found += got
-                    page += 1
-                    if len(got) < 100 or page >= MAX_DEPTH:
-                        page = services.PAGES
+                    # Back to the newest once the end, or the depth limit, is reached.
+                    done = len(got) < 100 or page + 1 >= MAX_DEPTH
+                    cursor[s["id"]] = services.PAGES if done else page + 1
+                    if done:
                         break
-                cursor[s["id"]] = page
             except ValueError as e:
-                errors.append(f"{s['name']}: {e}")
-                continue
+                errors.append(f"{s['name']}: {e}")  # what was read before is still kept
             with lock:
                 for i in found:
                     key = (s["id"], i["id"])

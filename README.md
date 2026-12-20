@@ -72,7 +72,7 @@ For each result the panel estimates:
 
 It keeps torrents with at least one seeder, enough leechers, a size that fits the quota and the maximum size, and an expected ratio (`gain / cost`) above your threshold, then ranks them by `gain − cost`. Labels show freeleech, half price, recent (under 24 h) and few seeders (older than 3 days with 3 seeders or fewer).
 
-Suggestions respect a **daily budget** (what may be downloaded per day), the free space, and, when a custom card shows your account ratio, a **floor** below which only freeleech is proposed. Each scan reads the newest results plus 5 older pages, going further back every time. The interval cannot be shorter than 10 minutes, to spare the service. All of this is set under "Suggestion settings" on the Torrents page.
+Suggestions respect a **daily budget** (what may be downloaded per day), the free space, and, when a custom card shows your account ratio, a **floor** below which only freeleech is proposed. Each scan reads at most 5 pages: the 3 newest (shared with the Search box and reused for 15 minutes) and 2 older ones, going further back every time. Requests to a service are spaced by 6 seconds, and when it answers "too many requests" (HTTP 429 or a rate-limit message) nothing is sent to it for 10 minutes, then 20, 40… up to 2 hours. The scan interval cannot be shorter than 10 minutes. All of this is set under "Suggestion settings" on the Torrents page.
 
 Optionally, torrents that had no leecher at all for a number of days can be deleted, only once they were seeded for the minimum time.
 

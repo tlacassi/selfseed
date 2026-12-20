@@ -1,3 +1,4 @@
+import time
 import unittest
 
 import services
@@ -65,6 +66,46 @@ class Services(unittest.TestCase):
                     '<enclosure url="https://services.org/dl/x"/><torznab:attr name="infohash" value="ABC"/></item>')
         i = services.parse_items(body)[0]
         self.assertEqual((int(i["pub"]), i["infohash"]), (1797803360, "abc"))
+
+    def test_a_refusal_pauses_the_host_and_waits_longer_each_time(self):
+        import io
+        import urllib.error
+        import urllib.request
+        services.pauses.clear()
+        services.MIN_GAP, gap = 0, services.MIN_GAP
+        calls = []
+        def refuse(req, timeout=0):
+            calls.append(req.full_url)
+            raise urllib.error.HTTPError(req.full_url, 429, "Too Many", {"Retry-After": "0"}, io.BytesIO(b"rate exceeded"))
+        real = urllib.request.urlopen
+        urllib.request.urlopen = refuse
+        self.addCleanup(setattr, urllib.request, "urlopen", real)
+        self.addCleanup(setattr, services, "MIN_GAP", gap)
+        self.addCleanup(services.pauses.clear)
+        with self.assertRaises(ValueError) as e:
+            services.fetch(API, "indexer.example")
+        self.assertIn("slow down", str(e.exception))
+        with self.assertRaises(ValueError):
+            services.fetch(API, "indexer.example")
+        self.assertEqual(len(calls), 1)  # during the pause nothing is sent
+        first = services.pauses["indexer.example"]["step"]
+        services.pauses["indexer.example"]["until"] = 0
+        with self.assertRaises(ValueError):
+            services.fetch(API, "indexer.example")
+        self.assertEqual(services.pauses["indexer.example"]["step"], 2 * first)
+
+    def test_a_rate_message_in_a_normal_answer_also_pauses(self):
+        self.assertTrue(services.too_many(b'{"error": "Rate limit exceeded"}'))
+        self.assertFalse(services.too_many(b"d8:announce...rate exceeded"))
+        self.assertFalse(services.too_many(b"<rss><item><title>Pirate rate</title></item></rss>"))
+
+    def test_requests_to_one_host_are_spaced(self):
+        services.last_call["spaced.example"] = time.time()
+        start = time.time()
+        services.MIN_GAP, gap = 0.3, services.MIN_GAP
+        self.addCleanup(setattr, services, "MIN_GAP", gap)
+        services.wait_turn("spaced.example")
+        self.assertGreaterEqual(time.time() - start, 0.25)
 
     def test_refuses_other_hosts(self):
         with self.assertRaises(ValueError):

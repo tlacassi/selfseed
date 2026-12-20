@@ -2,6 +2,7 @@
 import email.utils
 import hashlib
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -10,8 +11,61 @@ import xml.etree.ElementTree as ET
 
 from i18n import t
 
-PAGES = 10  # of 100 results: ranking covers the latest 1000 uploads
-cache = {}  # (service, key) -> (time, results)
+PAGES = 3      # of 100 results for the newest uploads; older ones come from the suggestion scans
+CACHE = 900    # seconds a search is reused, by the Search box and the suggestions alike
+cache = {}     # (service, key) -> (time, results)
+
+# Politeness: services limit requests per minute. Every request to a host waits its
+# turn, and when the host says "too many", nothing is sent to it for a while.
+MIN_GAP = 6.0          # seconds between two requests to the same host (10 a minute at most)
+FIRST_PAUSE = 600      # first pause after a refusal, doubled each time up to MAX_PAUSE
+MAX_PAUSE = 7200
+gate = threading.Lock()
+last_call = {}         # host -> time of the last request
+pauses = {}            # host -> {"until": time, "step": seconds}
+
+
+def paused(host, now=None):
+    p = pauses.get(host)
+    return p["until"] if p and (now or time.time()) < p["until"] else None
+
+
+def until_text(when):
+    return time.strftime("%H:%M", time.localtime(when))
+
+
+def wait_turn(host):
+    with gate:
+        until = paused(host)
+        if until:
+            raise ValueError(t("{} asked to slow down: no request until {}.").format(host, until_text(until)))
+        gap = last_call.get(host, 0) + MIN_GAP - time.time()
+        if gap > 0:
+            time.sleep(gap)
+        last_call[host] = time.time()
+
+
+def slow_down(host, retry_after=None):
+    """The host refused for too many requests: pause, longer each time it happens again."""
+    with gate:
+        step = min(max(pauses.get(host, {}).get("step", 0) * 2, FIRST_PAUSE), MAX_PAUSE)
+        if retry_after:
+            step = max(step, min(retry_after, MAX_PAUSE))
+        pauses[host] = {"until": time.time() + step, "step": step}
+        return pauses[host]["until"]
+
+
+def calm(host):
+    """A normal answer after a pause: the next refusal starts again from the first pause."""
+    with gate:
+        p = pauses.get(host)
+        if p and time.time() >= p["until"]:
+            del pauses[host]
+
+
+def too_many(body):
+    head = body[:3000].lower()
+    return not body.startswith(b"d") and b"rate" in head and (b"exceed" in head or b"limit" in head)
 
 
 def fetch(url, host):
@@ -19,17 +73,30 @@ def fetch(url, host):
     parts = urllib.parse.urlparse(url)
     if parts.scheme != "https" or parts.hostname != host:
         raise ValueError(t("Unexpected address, nothing was downloaded."))
+    wait_turn(host)
     req = urllib.request.Request(url, headers={"User-Agent": "seedbox-panel/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
-            return r.read(10_000_000)
+            body = r.read(10_000_000)
     except urllib.error.HTTPError as e:
         body = e.read(10_000)
+        if e.code == 429 or too_many(body):
+            try:
+                retry = int(e.headers.get("Retry-After", "") or 0)
+            except ValueError:
+                retry = 0
+            until = slow_down(host, retry)
+            raise ValueError(t("{} asked to slow down: no request until {}.").format(host, until_text(until))) from None
         if body.lstrip().startswith((b"<?xml", b"<error")):
             return body  # Torznab explains itself in XML, e.g. an invalid key
         raise ValueError(t("{} is not responding ({}).").format(host, e.code)) from None
     except OSError as e:
         raise ValueError(t("{} is not responding ({}).").format(host, getattr(e, "code", "network"))) from None
+    if too_many(body):
+        until = slow_down(host)
+        raise ValueError(t("{} asked to slow down: no request until {}.").format(host, until_text(until)))
+    calm(host)
+    return body
 
 
 def host_of(service):
@@ -112,7 +179,7 @@ def parse_items(body):
 
 def find(service, force=False):
     tag = (service["id"], service["url"], service["key"])
-    if not force and tag in cache and time.time() - cache[tag][0] < 900:
+    if not force and tag in cache and time.time() - cache[tag][0] < CACHE:
         return cache[tag][1]
     found = {}
     joiner = "&" if "?" in service["url"] else "?"

@@ -181,7 +181,8 @@ async function suggestions() {
   $('sugstate').textContent = (r.running ? '{{Scanning…}}' : '{{Last scan}} ' + when(r.last) + (r.next ? ' · {{next}} ' + when(r.next) : ' · {{automatic scan off}}'))
     + ' · ' + r.catalogue + ' {{torrents watched}} · {{budget left today}} ' + size(r.budget_left) + ' · {{room}} ' + size(r.room)
     + (r.ratio !== null ? ' · {{account ratio}} ' + r.ratio : '') + (r.guard ? ' · {{below the floor: freeleech only}}' : '')
-    + (r.freeleech_all ? ' · {{site-wide freeleech on}}' : '') + (r.error ? ' · ⛔ ' + r.error : '');
+    + (r.freeleech_all ? ' · {{site-wide freeleech on}}' : '')
+    + Object.entries(r.paused || {}).map(([n, u]) => ' · ⏸ ' + n + ' {{paused until}} ' + u).join('') + (r.error ? ' · ⛔ ' + r.error : '');
   if (accountRatio !== r.ratio) { accountRatio = r.ratio; showFloor(accountRatio); }
   const ids = new Set(r.items.map(i => i.service + ':' + i.id));
   sugTicked = new Set([...sugTicked].filter(id => ids.has(id)));
@@ -257,7 +258,7 @@ async function finds(force) {
   let r;
   try { r = await api('/api/finds?service=' + encodeURIComponent(service) + '&sort=' + sort + (force ? '&force' : '')); }
   catch (e) { $('findmsg').textContent = e.message; $('finds').replaceChildren(); return; }
-  $('findmsg').textContent = r.items.length ? r.items.length + ' {{results out of}} ' + r.scanned + ' {{recent uploads}}' : '{{No results.}}';
+  $('findmsg').textContent = r.items.length ? r.items.length + ' {{results out of}} ' + r.scanned + ' {{torrents known}}' : '{{No results.}}';
   $('finds').replaceChildren(...r.items.map(i => row(i.title, size(i.size), i.seeders + ' seed · ' + i.leechers + ' leech',
     outlook(i),
     button('{{Add}}', async b => {

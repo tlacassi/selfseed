@@ -89,7 +89,7 @@ FR = {
     'The most peers (seeders + leechers).': 'Le plus de monde (seeders + leechers).',
     'Searching…': 'Recherche…',
     'results out of': 'résultats sur',
-    'recent uploads': 'ajouts récents',
+    'torrents known': 'torrents connus',
     'No results.': 'Aucun résultat.',
     'Add': 'Ajouter',
     'Added ✓': 'Ajouté ✓',
@@ -325,6 +325,10 @@ FR = {
     'freeleech only': 'freeleech seulement',
     'all suggestions': 'toutes les suggestions',
     'Needs a card with a ratio field.': 'Il faut une carte avec un champ ratio.',
+    '{} asked to slow down: no request until {}.': '{} demande de ralentir : aucune requête avant {}.',
+    '{} asked to slow down': '{} demande de ralentir',
+    'No request until {}.': 'Aucune requête avant {}.',
+    'paused until': 'en pause jusqu’à',
     'Create the admin account (link valid 24 h):': 'Crée le compte admin (lien valable 24 h) :',
 }
 

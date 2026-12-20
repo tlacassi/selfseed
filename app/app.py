@@ -456,6 +456,13 @@ def qbit_log():
 
 
 def health_checks():
+    slow = [diag.check("warn", tr("{} asked to slow down").format(s["name"]),
+                       tr("No request until {}.").format(services.until_text(u)))
+            for s in service_list() if (u := services.paused(services.host_of(s)))]
+    return slow + base_checks()
+
+
+def base_checks():
     try:
         version = qbit("app/version")
         info = qbit("transfer/info")
@@ -575,6 +582,8 @@ def suggestions():
     return {"items": items, "last": suggest.state["last"], "running": suggest.state["running"],
             "next": suggest.state["last"] + interval if interval else None,
             "error": suggest.state["error"], "catalogue": len(suggest.catalog),
+            "paused": {s["name"]: services.until_text(u) for s in service_list()
+                       if (u := services.paused(services.host_of(s)))},
             "budget_left": budget_left, "room": room, "ratio": ratio, "guard": guard,
             "freeleech_all": cfg["freeleech_all"]}
 
@@ -750,7 +759,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, [{"name": f["name"], "size": f["size"]}
                                        for f in qbit("torrents/files?hash=" + h)])
             if url == "/api/finds":
-                found = services.find(service(query.get("service", [""])[0]), force="force" in query)
+                chosen = service(query.get("service", [""])[0])
+                found = services.find(chosen, force="force" in query)
+                # Older torrents already found by the suggestion scans join in, at no extra request.
+                known = {i["id"] for i in found}
+                found = found + [i for i in list(suggest.catalog.values())
+                                 if i["service"] == chosen["id"] and i["id"] not in known]
                 mode = query.get("sort", ["best"])[0]
                 return self.send(200, {"scanned": len(found),
                                        "items": services.rank(found, mode, config()["max_gb"] * GB, config())})
