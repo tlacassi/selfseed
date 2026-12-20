@@ -329,6 +329,10 @@ FR = {
     '{} asked to slow down': '{} demande de ralentir',
     'No request until {}.': 'Aucune requête avant {}.',
     'paused until': 'en pause jusqu’à',
+    'Show': 'Afficher',
+    'Hide': 'Masquer',
+    'torrents': 'torrents',
+    'suggestions': 'suggestions',
     'Create the admin account (link valid 24 h):': 'Crée le compte admin (lien valable 24 h) :',
 }
 

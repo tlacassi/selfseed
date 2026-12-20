@@ -87,3 +87,22 @@ td[colspan] { text-align: left; padding-right: 0 }
 .floor .scale { position: relative; display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 8px }
 .floor .rec { position: absolute; left: calc(0.8 / 1.5 * 100%); transform: translateX(-50%); color: var(--accent); font-weight: 600 }
 .pill.warn { color: #f2c46d; background: color-mix(in srgb, #f2c46d 14%, transparent) }
+
+/* torrents page: folded sections, one line per torrent */
+.shead { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+.shead h2 { margin: 0; white-space: nowrap } .sleft { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0 }
+.fold { min-width: 92px }
+#minebody, #sugbody { margin-top: 14px } #suggest details { margin-top: 12px }
+#list > tr > td { white-space: nowrap }
+#list > tr > td:first-child:not([colspan]) { width: 100%; max-width: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+#list > tr > td[colspan] { white-space: normal }
+#sug > tr > td { white-space: nowrap } #sug > tr > td:nth-child(2) { white-space: normal }
+@media (max-width: 760px) {
+  #list > tr > td:nth-child(4):not([colspan]), #list > tr > td:nth-child(5):not([colspan]),
+  .list th:nth-child(4), .list th:nth-child(5) { display: none }
+}
+[hidden] { display: none !important }
+#finds > tr > td { white-space: nowrap } #finds > tr > td:first-child { white-space: normal; word-break: break-word }
+@media (max-width: 760px) {
+  #finds > tr > td:nth-child(3), #sug > tr > td:nth-child(3), #sug > tr > td:nth-child(5) { display: none }
+}

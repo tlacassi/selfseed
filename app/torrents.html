@@ -9,16 +9,16 @@
 <main>
 <h1>Torrents</h1>
 <div class="muted" id="sub"></div>
-<section class="card"><h2>{{Add a .torrent file}}</h2>
-<input type="file" id="file" accept=".torrent" multiple>
-
+<section class="card" id="mine">
+<div class="shead"><div class="sleft"><button type="button" class="fold" data-fold="mine">{{Show}}</button><span class="muted" id="minestat"></span></div><h2>{{My torrents}}</h2></div>
+<div id="minebody" hidden>
+<div class="muted">{{Click a torrent for its details. S = seeders, L = leechers (connected / in the swarm).}}</div>
+<table class="list"><thead><tr><th>{{Name}}</th><th>{{Size}}</th><th>{{Status}}</th><th>{{Peers}}</th><th>Ratio</th><th>{{Uploaded}}</th><th></th><th></th></tr></thead>
+<tbody id="list"></tbody></table>
+</div>
 </section>
-<section class="card"><h2>{{Suggestions}}</h2>
-<div class="muted">{{The panel scans your services on a timer and proposes the torrents that should bring the most for what they cost. Nothing is added without you: tick and add.}}</div>
-<div class="row"><button type="button" id="sugadd" class="on" disabled>{{Add selected}}</button>
-  <button type="button" id="sugscan">{{Scan now}}</button><span class="muted" id="sugmsg"></span></div>
-<div class="muted" id="sugstate"></div>
-<table><tbody id="sug"></tbody></table>
+<section class="card" id="suggest">
+<div class="shead"><div class="sleft"><button type="button" class="fold" data-fold="sug">{{Show}}</button><span class="muted" id="sugstat"></span></div><h2>{{Suggestions}}</h2></div>
 <details class="admin-only"><summary class="muted">{{Suggestion settings}}</summary>
 <form id="sugform">
   <div class="row">{{Scan every}} <input type="number" id="suggest_minutes" min="0" step="any"> min <span class="muted">{{0 = off, 10 minimum}}</span></div>
@@ -37,6 +37,13 @@
   <div class="row">{{Delete torrents nobody downloaded for}} <input type="number" id="dead_days" min="0" step="any"> {{days}} <span class="muted">{{0 = never; only after the minimum seeding time}}</span></div>
   <button type="button" id="sugsave">{{Save}}</button> <span id="sugsaved" class="muted"></span>
 </form></details>
+<div id="sugbody" hidden>
+<div class="muted">{{The panel scans your services on a timer and proposes the torrents that should bring the most for what they cost. Nothing is added without you: tick and add.}}</div>
+<div class="row"><button type="button" id="sugadd" class="on" disabled>{{Add selected}}</button>
+  <button type="button" id="sugscan">{{Scan now}}</button><span class="muted" id="sugmsg"></span></div>
+<div class="muted" id="sugstate"></div>
+<table><tbody id="sug"></tbody></table>
+</div>
 </section>
 <section class="card"><h2>{{Search}}</h2>
 <div class="row">
@@ -50,16 +57,23 @@
 <table><tbody id="finds"></tbody></table>
 
 </section>
-<section class="card"><h2>{{My torrents}}</h2>
-<div class="muted">{{Click a torrent for its details. S = seeders, L = leechers (connected / in the swarm).}}</div>
-<table><thead><tr><th>{{Name}}</th><th>{{Size}}</th><th>{{Status}}</th><th>{{Peers}}</th><th>Ratio</th><th>{{Uploaded}}</th><th></th><th></th></tr></thead>
-<tbody id="list"></tbody></table>
+<section class="card"><h2>{{Add a .torrent file}}</h2>
+<input type="file" id="file" accept=".torrent" multiple>
 
 </section>
 </main>
 <script src="/common.js"></script>
 <script>
 let sort = localStorage.sort || 'best';
+
+// "My torrents" and the suggestions start folded; the button on the left unfolds them.
+const unfolded = {mine: false, sug: false};
+for (const b of document.querySelectorAll('.fold')) b.onclick = () => {
+  const k = b.dataset.fold;
+  unfolded[k] = !unfolded[k];
+  $(k === 'mine' ? 'minebody' : 'sugbody').hidden = !unfolded[k];
+  b.textContent = unfolded[k] ? '{{Hide}}' : '{{Show}}';
+};
 
 let opened = localStorage.openTorrent || '', checks = {};
 const ago = ts => {
@@ -133,6 +147,9 @@ async function refresh() {
   const free = Math.max(0, Math.min(s.config.max_gb - s.now.used_gb, s.now.avail_gb));
   $('sub').textContent = '{{Quota left:}} ' + size(free * 1e9) + ' · {{free on disk:}} ' + size(s.now.avail_gb * 1e9) +
     ' · {{upload}} ' + speed(s.now.up_speed);
+  const worst = lvl => s.torrents.filter(t => ((checks[t.hash] || {issues: []}).issues[0] || {}).level === lvl).length;
+  $('minestat').textContent = s.torrents.length + ' {{torrents}}' + (worst('error') ? ' · ⛔ ' + worst('error') : '')
+    + (worst('warn') ? ' · ⚠️ ' + worst('warn') : '') + ' · {{upload}} ' + speed(s.now.up_speed);
   const rows = [];
   for (const t of s.torrents) {
     const state = (t.tags || '').includes('quota') ? '{{waiting for space}}'
@@ -144,11 +161,12 @@ async function refresh() {
     });
     remove.title = '{{Delete the torrent and its files}}';
     remove.className = 'admin-only';
-    const worst = (checks[t.hash] || {issues: []}).issues[0];
-    const flag = el('span', !worst ? '' : worst.level === 'error' ? '⛔' : worst.level === 'warn' ? '⚠️' : 'ℹ️', 'flag');
-    if (worst) flag.title = worst.text;
+    const top = (checks[t.hash] || {issues: []}).issues[0];
+    const flag = el('span', !top ? '' : top.level === 'error' ? '⛔' : top.level === 'warn' ? '⚠️' : 'ℹ️', 'flag');
+    if (top) flag.title = top.text;
     const name = el('a', t.name, 'tname');
     name.href = '#';
+    name.title = t.name;
     name.onclick = e => { e.preventDefault(); opened = localStorage.openTorrent = opened === t.hash ? '' : t.hash; refresh(); };
     rows.push(row(name, size(t.size), state, 'S ' + num(t.num_seeds) + '/' + num(t.num_complete) + ' · L ' + num(t.num_leechs) + '/' + num(t.num_incomplete),
       t.ratio.toFixed(2), size(t.uploaded), flag, remove));
@@ -183,6 +201,9 @@ async function suggestions() {
     + (r.ratio !== null ? ' · {{account ratio}} ' + r.ratio : '') + (r.guard ? ' · {{below the floor: freeleech only}}' : '')
     + (r.freeleech_all ? ' · {{site-wide freeleech on}}' : '')
     + Object.entries(r.paused || {}).map(([n, u]) => ' · ⏸ ' + n + ' {{paused until}} ' + u).join('') + (r.error ? ' · ⛔ ' + r.error : '');
+  const good = r.items.filter(i => i.good).length;
+  $('sugstat').textContent = r.items.length + ' {{suggestions}}' + (good ? ' · ★ ' + good : '')
+    + Object.keys(r.paused || {}).map(n => ' · ⏸ ' + n).join('') + (r.error ? ' · ⛔' : '');
   if (accountRatio !== r.ratio) { accountRatio = r.ratio; showFloor(accountRatio); }
   const ids = new Set(r.items.map(i => i.service + ':' + i.id));
   sugTicked = new Set([...sugTicked].filter(id => ids.has(id)));

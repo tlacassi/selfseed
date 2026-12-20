@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const size = b => b >= 1e12 ? (b / 1e12).toFixed(2) + ' {{TB}}' : b >= 1e9 ? (b / 1e9).toFixed(1) + ' {{GB}}' : (b / 1e6).toFixed(0) + ' {{MB}}';
-const speed = b => (b * 8 / 1e6).toFixed(1) + ' Mbit/s';
+const size = b => (b >= 1e12 ? (b / 1e12).toFixed(2) + ' {{TB}}' : b >= 1e9 ? (b / 1e9).toFixed(1) + ' {{GB}}' : (b / 1e6).toFixed(0) + ' {{MB}}').replace(' ', '\u00a0');
+const speed = b => (b * 8 / 1e6).toFixed(1) + '\u00a0Mbit/s';
 
 async function api(path, body) {
   const r = await fetch(path, body && {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
