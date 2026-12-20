@@ -78,3 +78,7 @@ td[colspan] { text-align: left; padding-right: 0 }
 .detail .stat { padding: 10px 12px } .detail .stat b { font-size: 15px; letter-spacing: 0 }
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 6px 0 12px }
 .chart.small { height: 100px; margin: 6px 0 0 }
+.badge { margin-left: auto; min-width: 20px; padding: 1px 7px; border-radius: 10px; background: var(--accent); color: #141415; font-size: 12px; font-weight: 700; text-align: center }
+#sug td:first-child { min-width: 0; width: 24px } #sug td:nth-child(2) { min-width: 200px; word-break: break-word }
+#sugform input[type=number] { width: 90px }
+#sug td:last-child { white-space: nowrap }

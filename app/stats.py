@@ -93,3 +93,28 @@ def swarm_history(hash, hours=24, now=None):
                       (hash, now - hours * 3600)).fetchall()
     db.close()
     return [dict(zip(("t", "seeds", "leech", "cseeds", "cleech", "up", "down"), r)) for r in rows]
+
+
+def today_down(now=None):
+    """Bytes received since midnight: what the daily budget is counted against."""
+    now = now or time.time()
+    midnight = datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    db = connect()
+    total = db.execute("SELECT COALESCE(SUM(down), 0) FROM samples WHERE t >= ?", (midnight,)).fetchone()[0]
+    db.close()
+    return total
+
+
+KEEP_MINUTES_DAYS = 7
+
+
+def compact(now=None):
+    """Minutes older than a week become hours: the history stays small for years."""
+    cutoff = int(now or time.time()) // 3600 * 3600 - KEEP_MINUTES_DAYS * 86400
+    db = connect()
+    with db:
+        rows = db.execute("SELECT t / 3600 * 3600, SUM(up), SUM(down) FROM samples WHERE t < ? GROUP BY 1",
+                          (cutoff,)).fetchall()
+        db.execute("DELETE FROM samples WHERE t < ?", (cutoff,))
+        db.executemany("INSERT INTO samples VALUES (?, ?, ?)", rows)
+    db.close()

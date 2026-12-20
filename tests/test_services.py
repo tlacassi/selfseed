@@ -41,13 +41,30 @@ class Services(unittest.TestCase):
         self.assertEqual((items[0]["title"], items[0]["leechers"], len(found)), ("star", 20, 101))
         self.assertNotIn("url", items[0])
 
-    def test_optimised_prefers_demand_over_crowd(self):
-        def t(title, seeders, leechers, size=2e9, freeleech=1.0):
+    def test_optimised_weighs_gain_against_cost(self):
+        now = 1_800_000_000
+        def t(title, seeders, leechers, size=2e9, freeleech=1.0, hours=30):
             return {"title": title, "seeders": seeders, "leechers": leechers, "size": size,
-                    "freeleech": freeleech, "bonus": 1.0, "url": "u"}
-        items = [t("crowd", 500, 100), t("demand", 2, 30), t("alone", 0, 1),
-                 t("huge", 0, 99, size=100e9), t("tiny", 0, 99, size=5e7), t("free", 500, 100, freeleech=0.0)]
-        self.assertEqual([i["title"] for i in services.rank(items, "best", 10e9)], ["demand", "free", "crowd"])
+                    "freeleech": freeleech, "bonus": 1.0, "pub": now - hours * 3600, "url": "u"}
+        items = [t("crowd", 500, 100), t("demand", 2, 30), t("nobody to download from", 0, 9),
+                 t("huge", 1, 99, size=100e9), t("tiny", 1, 99, size=5e7), t("free crowd", 500, 100, freeleech=0.0),
+                 t("old and rare", 1, 4, hours=24 * 30), t("fresh", 2, 30, hours=2)]
+        ranked = services.rank(items, "best", 10e9, now=now)
+        self.assertEqual([i["title"] for i in ranked], ["fresh", "demand", "old and rare", "free crowd"])
+        self.assertIsNone(ranked[3]["expected"])  # freeleech costs nothing
+        self.assertIn("rare", ranked[2]["kinds"])
+        self.assertIn("new", ranked[0]["kinds"])
+        # A site-wide freeleech makes every download free.
+        free = services.rank(items, "best", 10e9, {"freeleech_all": True}, now=now)
+        self.assertTrue(all(i["cost"] == 0 for i in free))
+        self.assertNotIn("url", ranked[0])
+        self.assertNotIn("infohash", ranked[0])
+
+    def test_dates_and_hashes_are_read(self):
+        body = feed('<item><title>x</title><pubDate>Sun, 20 Dec 2026 21:49:20 +0000</pubDate>'
+                    '<enclosure url="https://services.org/dl/x"/><torznab:attr name="infohash" value="ABC"/></item>')
+        i = services.parse_items(body)[0]
+        self.assertEqual((int(i["pub"]), i["infohash"]), (1797803360, "abc"))
 
     def test_refuses_other_hosts(self):
         with self.assertRaises(ValueError):

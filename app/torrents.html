@@ -13,6 +13,24 @@
 <input type="file" id="file" accept=".torrent" multiple>
 
 </section>
+<section class="card"><h2>{{Suggestions}}</h2>
+<div class="muted">{{The panel scans your services on a timer and proposes the torrents that should bring the most for what they cost. Nothing is added without you: tick and add.}}</div>
+<div class="row"><button type="button" id="sugadd" class="on" disabled>{{Add selected}}</button>
+  <button type="button" id="sugscan">{{Scan now}}</button><span class="muted" id="sugmsg"></span></div>
+<div class="muted" id="sugstate"></div>
+<table><tbody id="sug"></tbody></table>
+<details class="admin-only"><summary class="muted">{{Suggestion settings}}</summary>
+<form id="sugform">
+  <div class="row">{{Scan every}} <input type="number" id="suggest_minutes" min="0" step="any"> min <span class="muted">{{0 = off, 10 minimum}}</span></div>
+  <div class="row">{{Daily budget}} <input type="number" id="budget_gb_day" min="0" step="any"> {{GB}} <span class="muted">{{what suggestions may cost per day, counted as downloaded}}</span></div>
+  <div class="row">{{At least}} <input type="number" id="min_leechers" min="0" step="1"> leechers · {{at most}} <input type="number" id="max_size_gb" min="0" step="any"> {{GB}}</div>
+  <div class="row">{{Expected ratio on the torrent at least}} <input type="number" id="min_expected" min="0" step="any"></div>
+  <div class="row">{{Only freeleech when my account ratio is below}} <input type="number" id="ratio_floor" min="0" step="any"> <span class="muted">{{read from a card with a ratio field}}</span></div>
+  <div class="row"><label><input type="checkbox" id="freeleech_all"> {{Site-wide freeleech right now: downloads cost nothing}}</label></div>
+  <div class="row">{{Delete torrents nobody downloaded for}} <input type="number" id="dead_days" min="0" step="any"> {{days}} <span class="muted">{{0 = never; only after the minimum seeding time}}</span></div>
+  <button type="button" id="sugsave">{{Save}}</button> <span id="sugsaved" class="muted"></span>
+</form></details>
+</section>
 <section class="card"><h2>{{Search}}</h2>
 <div class="row">
   <select id="service"></select>
@@ -139,11 +157,78 @@ async function refresh() {
   $('list').replaceChildren(...rows);
 }
 
+const KINDS = {freeleech: 'freeleech', half: '{{half price}}', new: '{{recent}}', rare: '{{few seeders}}'};
+const age = h => h === null || h === undefined ? '' : h < 1 ? '< 1 h' : h < 48 ? Math.round(h) + ' h' : Math.round(h / 24) + ' {{days}}';
+function outlook(i) {
+  const box = document.createElement('span');
+  box.append(i.expected === null ? '{{free}}' : '{{cost}} ' + size(i.cost) + ' · ×' + i.expected);
+  for (const k of i.kinds || []) { box.append(' '); box.append(el('span', KINDS[k], 'pill')); }
+  return box;
+}
+
+let sugTicked = new Set();
+async function suggestions() {
+  let r;
+  try { r = await api('/api/suggest'); } catch (e) { $('sugstate').textContent = e.message; return; }
+  const when = t => t ? new Date(t * 1000).toLocaleTimeString('{{en-GB}}', {hour: '2-digit', minute: '2-digit'}) : '–';
+  $('sugstate').textContent = (r.running ? '{{Scanning…}}' : '{{Last scan}} ' + when(r.last) + (r.next ? ' · {{next}} ' + when(r.next) : ' · {{automatic scan off}}'))
+    + ' · ' + r.catalogue + ' {{torrents watched}} · {{budget left today}} ' + size(r.budget_left) + ' · {{room}} ' + size(r.room)
+    + (r.ratio !== null ? ' · {{account ratio}} ' + r.ratio : '') + (r.guard ? ' · {{below the floor: freeleech only}}' : '')
+    + (r.freeleech_all ? ' · {{site-wide freeleech on}}' : '') + (r.error ? ' · ⛔ ' + r.error : '');
+  const ids = new Set(r.items.map(i => i.service + ':' + i.id));
+  sugTicked = new Set([...sugTicked].filter(id => ids.has(id)));
+  $('sug').replaceChildren(...r.items.map(i => {
+    const id = i.service + ':' + i.id;
+    const tick = document.createElement('input');
+    tick.type = 'checkbox';
+    tick.checked = sugTicked.has(id);
+    tick.onchange = () => { tick.checked ? sugTicked.add(id) : sugTicked.delete(id); $('sugadd').disabled = !sugTicked.size; };
+    const name = el('span', (i.good ? '★ ' : '') + i.title);
+    const add = button('{{Add}}', async b => {
+      b.disabled = true;
+      try { await api('/api/suggest/add', {ids: [id]}); sugTicked.delete(id); refresh(); suggestions(); }
+      catch (e) { b.disabled = false; alert(e.message); }
+    });
+    const hide = button('✕', async () => { await api('/api/suggest/hide', {id}); suggestions(); });
+    hide.title = '{{Hide this suggestion}}';
+    const actions = document.createElement('span');
+    actions.append(add, ' ', hide);
+    return row(tick, name, age(i.age_h), size(i.size), 'S ' + i.seeders + ' · L ' + i.leechers, outlook(i), actions);
+  }));
+  if (!r.items.length) $('sug').replaceChildren(row(el('span', r.catalogue ? '{{Nothing worth taking right now with these settings.}}' : '{{No scan yet.}}', 'muted')));
+  $('sugadd').disabled = !sugTicked.size;
+  return r;
+}
+
+$('sugadd').onclick = async () => {
+  $('sugadd').disabled = true;
+  $('sugmsg').textContent = '{{Adding…}}';
+  try { const r = await api('/api/suggest/add', {ids: [...sugTicked]}); $('sugmsg').textContent = r.added + ' {{added ✓}}'; sugTicked.clear(); }
+  catch (e) { $('sugmsg').textContent = e.message; }
+  refresh(); suggestions();
+};
+$('sugscan').onclick = async () => {
+  await api('/api/suggest/scan', {});
+  $('sugmsg').textContent = '{{Scanning…}}';
+  const wait = setInterval(async () => { const r = await suggestions(); if (r && !r.running) { clearInterval(wait); $('sugmsg').textContent = ''; } }, 3000);
+};
+const SUGKEYS = ['suggest_minutes', 'budget_gb_day', 'min_leechers', 'max_size_gb', 'min_expected', 'ratio_floor', 'dead_days'];
+$('sugsave').onclick = async () => {
+  const c = {freeleech_all: $('freeleech_all').checked};
+  for (const k of SUGKEYS) c[k] = Number($(k).value);
+  try { await api('/api/config', c); $('sugsaved').textContent = '{{Saved ✓}}'; suggestions(); }
+  catch (e) { $('sugsaved').textContent = e.message; }
+};
+api('/api/status').then(s => {
+  for (const k of SUGKEYS) $(k).value = s.config[k];
+  $('freeleech_all').checked = s.config.freeleech_all;
+});
+
 async function finds(force) {
   const service = $('service').value;
   for (const m of ['best', 'popular']) $(m).className = m === sort ? 'on' : '';
   $('why').textContent = sort === 'best'
-    ? '{{Many leechers for few seeders, rather large: at least 500 MB, 2 leechers, and it fits your quota.}}'
+    ? '{{What you can expect to send compared with what it costs to download. Freeleech first, recent torrents get a bonus, and it fits your quota.}}'
     : '{{The most peers (seeders + leechers).}}';
   if (!service) return;
   $('findmsg').textContent = '{{Searching…}}';
@@ -152,7 +237,7 @@ async function finds(force) {
   catch (e) { $('findmsg').textContent = e.message; $('finds').replaceChildren(); return; }
   $('findmsg').textContent = r.items.length ? r.items.length + ' {{results out of}} ' + r.scanned + ' {{recent uploads}}' : '{{No results.}}';
   $('finds').replaceChildren(...r.items.map(i => row(i.title, size(i.size), i.seeders + ' seed · ' + i.leechers + ' leech',
-    i.per_seeder + ' leech/seed' + (i.freeleech === 0 ? ' · freeleech' : '') + (i.bonus > 1 ? ' · {{upload}} ×' + i.bonus : ''),
+    outlook(i),
     button('{{Add}}', async b => {
       b.disabled = true;
       try { await api('/api/pick', {service, id: i.id}); b.textContent = '{{Added ✓}}'; refresh(); }
@@ -179,6 +264,8 @@ api('/api/services').then(list => {
   finds();
 });
 refresh();
+suggestions();
 setInterval(refresh, 5000);
+setInterval(suggestions, 60000);
 </script>
 </html>

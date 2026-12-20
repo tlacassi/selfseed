@@ -66,6 +66,25 @@ class Rules(unittest.TestCase):
         app.watch({"connection_status": "firewalled"}, [{**crowd, "num_incomplete": 0}])
         self.assertEqual(len(diag.events), 2)  # a small drop is not worth a line
 
+    def test_dead_torrents_need_a_full_empty_history(self):
+        import stats
+        import tempfile
+        stats.STATE_DIR = tempfile.mkdtemp()
+        now = 1_800_000_000
+        cfg = {**app.DEFAULTS, "dead_days": 2, "min_seed_days": 1}
+        def tor(h, leech_history, seeded_days=10):
+            for i, leech in enumerate(leech_history):
+                stats.record_swarm([{"hash": h, "num_incomplete": leech}], now - (len(leech_history) - 1 - i) * 3600 * 12)
+            return {"hash": h, "progress": 1, "seeding_time": seeded_days * 86400}
+        torrents = [tor("dead", [0, 0, 0, 0, 0]), tor("alive", [0, 0, 3, 0, 0]), tor("short", [0, 0]),
+                    tor("young", [0, 0, 0, 0, 0], seeded_days=1)]
+        self.assertEqual([t["hash"] for t in app.dead(torrents, cfg, now)], ["dead"])
+
+    def test_scan_interval_has_a_floor(self):
+        with self.assertRaises(ValueError):
+            app.validate({**app.DEFAULTS, "suggest_minutes": 2})
+        self.assertEqual(app.validate({**app.DEFAULTS, "suggest_minutes": 0})["suggest_minutes"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

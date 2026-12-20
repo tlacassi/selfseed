@@ -110,3 +110,9 @@ svg('path', {d: 'M16 29V15'}, logo);
 svg('path', {d: 'M16 18c0-7-5-10-12-10 0 7 5 10 12 10zM16 14c0-6 4-9 11-9 0 6-4 9-11 9z', class: 'leaf'}, logo);
 document.querySelector('nav b').prepend(logo);
 api('/api/me').then(me => document.body.classList.toggle('member', me.role !== 'admin'));
+// A badge on Torrents when very good suggestions are waiting.
+api('/api/suggest/count').then(r => {
+  if (!r.good) return;
+  const link = document.querySelector('nav a[href="/torrents"]');
+  if (link) link.append(el('span', r.good, 'badge'));
+}).catch(() => {});

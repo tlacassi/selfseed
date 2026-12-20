@@ -9,7 +9,8 @@ Your own seedbox, at home. A clean dark web panel on top of qBittorrent, in a si
 - **Speed limits** with daily time slots, for example unlimited at night.
 - **Storage quota**: downloads wait when it is full, and unprofitable torrents can be cleaned up.
 - **Statistics**: last hour, today, since the start.
-- **Search** any Torznab service, sorted by popularity or expected ratio. Adding stays manual.
+- **Search** any Torznab service, sorted by popularity or by what a torrent should bring for what it costs.
+- **Suggestions**: the panel scans your services on a timer (newest results and, little by little, older ones) and proposes the best torrents within a daily download budget. You tick and add: nothing is added on its own.
 - **Custom cards**: show figures from any JSON API, such as your account on a service.
 - **Diagnostics**: per-torrent details (seeders, leechers, trackers) with a warning icon explaining what is wrong, health checks, journals, and a one-click report to share when debugging.
 - **Accounts**: admins and members, invitations by single-use link, password reset links.
@@ -62,11 +63,28 @@ Put JSON files in `CONFIG_PATH/cards/` to add your own cards to the overview pag
 
 An admin can replace a card's key from the page. Cards are data, not code, and live outside the repository: `git pull` never touches them.
 
+## Suggestions and the optimised score
+
+For each result the panel estimates:
+
+- **gain**: what you can expect to send. Each leecher downloads the file once and shares it among the seeders plus you, so your share is `leechers / (seeders + 1)`, capped at 3 copies, with a bonus for torrents under 6 hours old.
+- **cost**: what counts as downloaded on your account, `size × download factor` (0 for freeleech, or for everything when "site-wide freeleech" is ticked).
+
+It keeps torrents with at least one seeder, enough leechers, a size that fits the quota and the maximum size, and an expected ratio (`gain / cost`) above your threshold, then ranks them by `gain − cost`. Labels show freeleech, half price, recent (under 24 h) and few seeders (older than 3 days with 3 seeders or fewer).
+
+Suggestions respect a **daily budget** (what may be downloaded per day), the free space, and, when a custom card shows your account ratio, a **floor** below which only freeleech is proposed. Each scan reads the newest results plus 5 older pages, going further back every time. The interval cannot be shorter than 10 minutes, to spare the service. All of this is set under "Suggestion settings" on the Torrents page.
+
+Optionally, torrents that had no leecher at all for a number of days can be deleted, only once they were seeded for the minimum time.
+
 ## Diagnostics
 
 - **Torrents page**: click a torrent for its swarm (seeders and leechers, connected and total), speeds, availability and trackers. Two charts show the leechers in the swarm and your upload speed over the last 24 hours, so you can see when a swarm emptied. A ⛔ / ⚠️ icon appears when something is wrong: a tracker refusing the torrent, nobody downloading it, a crowded swarm, leechers that cannot reach you, a stuck download.
 - **Advanced page** (admins): health checks, a button that tests every service key and card, the problems of all torrents, and the panel and qBittorrent journals with filters. The panel journal also notes network status changes and swarms losing most of their leechers.
 - **Report**: "Download the report" gives a text (or JSON) file with the system, settings, every torrent with its trackers and problems, and both journals. API keys, tracker addresses, IPs and torrent hashes are removed, so it is safe to attach to a bug report.
+
+## Disk use of the history
+
+Everything stays small on its own: traffic is kept per minute for 7 days and per hour after that, swarm snapshots are kept 30 days, the journal file rotates at 512 KB, and Docker logs are capped at 3 × 10 MB.
 
 ## Updating
 

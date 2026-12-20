@@ -29,6 +29,28 @@ class Stats(unittest.TestCase):
         stats.record_swarm([], now + 40 * 86400)
         self.assertEqual(stats.swarm_history("a" * 40, hours=24 * 60, now=now + 40 * 86400), [])
 
+    def test_old_minutes_become_hours_without_losing_bytes(self):
+        stats.STATE_DIR = tempfile.mkdtemp()
+        now = datetime(2026, 6, 15, 12, 0).timestamp()
+        for minute in range(120):
+            stats.record(minute * 10, minute, now - 10 * 86400 + minute * 60)
+        stats.record(5000, 500, now - 60)
+        before = stats.summary(now)["all"]
+        stats.compact(now)
+        stats.compact(now)  # twice changes nothing
+        db = stats.connect()
+        count = db.execute("SELECT COUNT(*) FROM samples").fetchone()[0]
+        db.close()
+        self.assertLessEqual(count, 4)
+        self.assertEqual((stats.summary(now)["all"]["up"], stats.summary(now)["all"]["down"]), (before["up"], before["down"]))
+
+    def test_today_down_counts_since_midnight(self):
+        stats.STATE_DIR = tempfile.mkdtemp()
+        noon = datetime(2026, 6, 15, 12, 0).timestamp()
+        stats.record(0, 100, noon - 86400)
+        stats.record(0, 400, noon)
+        self.assertEqual(stats.today_down(noon), 300)
+
 
 if __name__ == "__main__":
     unittest.main()

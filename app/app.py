@@ -19,6 +19,7 @@ import diag
 import i18n
 import services
 import stats
+import suggest
 from i18n import t as tr
 
 QBIT = os.environ.get("QBIT_URL", "http://127.0.0.1:8080")
@@ -40,6 +41,15 @@ DEFAULTS = {
     "min_seed_days": 10.0,
     "auto_clean": False,     # delete unprofitable ones even when there is room
     "min_ratio_day": 0.02,   # ratio gained per day below which a torrent is unprofitable
+    "dead_days": 0.0,        # delete torrents nobody downloaded for this many days (0 = never)
+    # Suggestions
+    "suggest_minutes": 30.0,  # scan interval, 0 = off
+    "budget_gb_day": 20.0,    # what suggestions may cost per day, counted as downloaded
+    "min_leechers": 2.0,
+    "max_size_gb": 15.0,
+    "min_expected": 1.5,      # expected ratio on the torrent itself
+    "ratio_floor": 0.8,       # below this account ratio (read from a card), only freeleech
+    "freeleech_all": False,   # the service runs a site-wide freeleech right now
 }
 
 lock = threading.Lock()
@@ -214,6 +224,23 @@ def unprofitable(torrents, cfg):
     return sorted(old, key=ratio_per_day)
 
 
+def dead(torrents, cfg, now=None):
+    """Finished, seeded long enough, and no leecher at all in the swarm for dead_days.
+
+    The history must cover the whole period: no guess without evidence.
+    """
+    now = now or time.time()
+    span = cfg["dead_days"] * 86400
+    out = []
+    for t in torrents:
+        if t["progress"] < 1 or t.get("seeding_time", 0) < max(cfg["min_seed_days"] * 86400, span):
+            continue
+        rows = stats.swarm_history(t["hash"], hours=cfg["dead_days"] * 24 + 1, now=now)
+        if rows and rows[0]["t"] <= now - span + stats.SWARM_STEP and all(r["leech"] == 0 for r in rows):
+            out.append(t)
+    return out
+
+
 def remove(t, why):
     qbit("torrents/delete", {"hashes": t["hash"], "deleteFiles": "true"})
     note(f"{why}: {t['name']}")
@@ -224,6 +251,10 @@ def enforce_quota(cfg):
     if cfg["auto_clean"]:
         for t in unprofitable(torrents, cfg):
             remove(t, tr("Deleted, unprofitable"))
+        torrents = qbit("torrents/info")
+    if cfg["dead_days"] > 0:
+        for t in dead(torrents, cfg):
+            remove(t, tr("Deleted, nobody downloading for {} days").format(round(cfg["dead_days"], 1)))
         torrents = qbit("torrents/info")
     delete, pause, resume = plan_quota(torrents, cfg)
     for t in delete:
@@ -270,6 +301,9 @@ def tick():
     with lock:
         info = qbit("transfer/info")
         stats.record(info["up_info_data"], info["dl_info_data"])
+        if time.time() - seen.get("compacted", 0) > 3600:
+            stats.compact()
+            seen["compacted"] = time.time()
         watch(info, qbit("torrents/info"))
         cfg = config()
         apply_limits(cfg)
@@ -316,7 +350,17 @@ def validate(raw):
            "auto_delete": bool(raw["auto_delete"]),
            "auto_clean": bool(raw["auto_clean"]),
            "min_ratio_day": num(raw["min_ratio_day"], tr("profitability threshold")),
+           "dead_days": num(raw["dead_days"], tr("days without leechers")),
+           "suggest_minutes": num(raw["suggest_minutes"], tr("scan interval")),
+           "budget_gb_day": num(raw["budget_gb_day"], tr("daily budget")),
+           "min_leechers": num(raw["min_leechers"], "leechers"),
+           "max_size_gb": num(raw["max_size_gb"], tr("maximum size")),
+           "min_expected": num(raw["min_expected"], tr("expected ratio")),
+           "ratio_floor": num(raw["ratio_floor"], tr("ratio floor")),
+           "freeleech_all": bool(raw["freeleech_all"]),
            "slots": slots}
+    if 0 < cfg["suggest_minutes"] < 10:
+        raise ValueError(tr("Scan at most every 10 minutes, to spare the service."))
     disk = disk_gb()
     if disk and not 1 <= cfg["max_gb"] <= disk:
         raise ValueError(tr("Storage must be between 1 and {} GB.").format(round(disk)))
@@ -496,6 +540,75 @@ def report():
     return {"generated": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "sections": sections}
 
 
+# --- Suggestions ---------------------------------------------------------
+
+def card_ratio():
+    """The account ratio, if a card shows one (first field with the ratio format)."""
+    try:
+        for c in cards.load():
+            for f in c["fields"]:
+                if f["format"] == "ratio" and isinstance(f["value"], (int, float)):
+                    return f["value"]
+    except OSError:
+        pass
+    return None
+
+
+def suggestions():
+    cfg = config()
+    torrents = qbit("torrents/info")
+    active = [t for t in torrents if TAG not in tags(t)]
+    room = max(0.0, min(cfg["max_gb"] * GB - sum(t["size"] for t in active), avail_gb() * GB))
+    budget_left = max(0.0, cfg["budget_gb_day"] * GB - stats.today_down())
+    ratio = card_ratio()
+    guard = ratio is not None and ratio < cfg["ratio_floor"]
+    items = suggest.best(cfg, {t["hash"].lower() for t in torrents}, {t["name"] for t in torrents},
+                         set(load("hidden.json", [])), budget_left, room, guard)
+    interval = cfg["suggest_minutes"] * 60
+    return {"items": items, "last": suggest.state["last"], "running": suggest.state["running"],
+            "next": suggest.state["last"] + interval if interval else None,
+            "error": suggest.state["error"], "catalogue": len(suggest.catalog),
+            "budget_left": budget_left, "room": room, "ratio": ratio, "guard": guard,
+            "freeleech_all": cfg["freeleech_all"]}
+
+
+def suggest_scan():
+    errors = suggest.scan(service_list())
+    for e in errors:
+        diag.record("error", "Suggestions: " + e)
+
+
+def suggest_loop():
+    while True:
+        try:
+            minutes_ = config()["suggest_minutes"]
+            if minutes_ and service_list() and time.time() - suggest.state["last"] >= minutes_ * 60:
+                suggest_scan()
+        except Exception as e:  # never stop the timer
+            diag.record("error", f"Suggestions: {type(e).__name__}: {e}")
+        time.sleep(60)
+
+
+def suggest_add(ids):
+    """Adds the ticked suggestions, within the daily budget."""
+    cfg = config()
+    chosen = []
+    for full in ids[:20]:
+        sid, _, iid = str(full).partition(":")
+        chosen.append((service(sid), suggest.find(sid, iid)))
+    cost = sum(services.estimate(i, cfg)["cost"] for _, i in chosen)
+    if cost > max(0.0, cfg["budget_gb_day"] * GB - stats.today_down()) + 1:
+        raise ValueError(tr("This selection is over the daily budget."))
+    added = 0
+    for s, item in chosen:
+        add_torrent("suggested.torrent", services.download(s, item))
+        suggest.forget(s["id"], item["id"])
+        note(tr("Added from suggestions: {}").format(item["title"]))
+        added += 1
+        time.sleep(1)
+    return added
+
+
 def valid_hash(value):
     h = str(value)
     if len(h) not in (40, 64) or any(c not in "0123456789abcdef" for c in h):
@@ -505,8 +618,9 @@ def valid_hash(value):
 
 HTML = "text/html; charset=utf-8"
 # What a member may do. Everything else is admin only.
-MEMBER_GET = {"/api/me", "/api/status", "/api/stats", "/api/services", "/api/finds", "/api/files"}
-MEMBER_POST = {"/api/add", "/api/pick", "/api/password", "/api/logout"}
+MEMBER_GET = {"/api/me", "/api/status", "/api/stats", "/api/services", "/api/finds", "/api/files",
+              "/api/suggest", "/api/suggest/count"}
+MEMBER_POST = {"/api/add", "/api/pick", "/api/password", "/api/logout", "/api/suggest/add"}
 PAGES = {"/": ("admin.html", HTML), "/account": ("account.html", HTML), "/torrents": ("torrents.html", HTML),
          "/storage": ("storage.html", HTML), "/advanced": ("advanced.html", HTML),
          "/style.css": ("style.css", "text/css; charset=utf-8"),
@@ -602,6 +716,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, cards.load())
             if url == "/api/diag":
                 return self.send(200, {"health": health_checks(), "events": diag.events[:300], "qbit": qbit_log()[::-1]})
+            if url == "/api/suggest":
+                return self.send(200, suggestions())
+            if url == "/api/suggest/count":
+                return self.send(200, {"good": sum(1 for i in suggestions()["items"] if i["good"])})
             if url == "/api/swarm":
                 return self.send(200, stats.swarm_history(valid_hash(query.get("hash", [""])[0])))
             if url == "/api/diag/torrents":
@@ -628,7 +746,7 @@ class Handler(BaseHTTPRequestHandler):
                 found = services.find(service(query.get("service", [""])[0]), force="force" in query)
                 mode = query.get("sort", ["best"])[0]
                 return self.send(200, {"scanned": len(found),
-                                       "items": services.rank(found, mode, config()["max_gb"] * GB)})
+                                       "items": services.rank(found, mode, config()["max_gb"] * GB, config())})
         except ValueError as e:
             return self.send(400, {"error": str(e)})
         except OSError:
@@ -678,6 +796,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True})
             if self.path == "/api/user/delete":
                 auth.delete_user(name, str(data.get("user", "")))
+                return self.send(200, {"ok": True})
+            if self.path == "/api/suggest/add":
+                return self.send(200, {"added": suggest_add(list(data.get("ids", [])))})
+            if self.path == "/api/suggest/scan":
+                if not suggest.state["running"]:
+                    threading.Thread(target=suggest_scan, daemon=True).start()
+                return self.send(200, {"ok": True})
+            if self.path == "/api/suggest/hide":
+                with lock:
+                    hidden = load("hidden.json", [])
+                    save("hidden.json", (hidden + [str(data.get("id", ""))])[-2000:])
                 return self.send(200, {"ok": True})
             if self.path == "/api/diag/test":
                 return self.send(200, test_services())
@@ -747,4 +876,5 @@ if __name__ == "__main__":
         diag.load_events()
         diag.record("info", "SelfSeed started")
         threading.Thread(target=loop, daemon=True).start()
+        threading.Thread(target=suggest_loop, daemon=True).start()
         ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
